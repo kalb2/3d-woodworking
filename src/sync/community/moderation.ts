@@ -1,6 +1,8 @@
+import type { FurnitureProject } from '../../types/furniture.ts';
 import {
   COMMUNITY_DESC_MAX,
   COMMUNITY_TITLE_MAX,
+  type PlanPreviewSnapshot,
   type ReportReason,
   REPORT_REASONS,
 } from './types.ts';
@@ -58,9 +60,6 @@ export function validateReportReason(reason: string): reason is ReportReason {
   return (REPORT_REASONS as readonly string[]).includes(reason);
 }
 
-export function buildPreviewFromProject(project: { objects: unknown[]; unit: string }): {
-  objectCount: number;
-  unit: string;
-} {
+export function buildPreviewFromProject(project: Pick<FurnitureProject, 'objects' | 'unit'>): PlanPreviewSnapshot {
   return { objectCount: project.objects.length, unit: project.unit };
 }

@@ -25,6 +25,7 @@ import { HomeScreen } from './components/home/HomeScreen';
 import { SaveErrorBanner } from './components/layout/SaveErrorBanner';
 import { TransformMenu } from './components/layout/TransformMenu';
 import { ShareSheet } from './components/share/ShareSheet';
+import { syncServerConfigured } from './sync/client';
 import { JoinSheet } from './joinery/JoinSheet';
 import { DescribeSheet } from './ai/DescribeSheet';
 
@@ -32,6 +33,9 @@ export const App: React.FC = () => {
   useUndoShortcuts();
   const { loadProjects, selectedObjectId, projects, activeProjectId } = useProjectStore();
   const loadSession = useAccountStore((state) => state.loadSession);
+  const authToken = useAccountStore((state) => state.token);
+  const signedIn = useAccountStore((state) => state.status === 'signed-in');
+  const serverConfigured = useAccountStore((state) => state.serverConfigured);
   const {
     currentView,
     loadPreferences,
@@ -166,6 +170,9 @@ export const App: React.FC = () => {
       <ShareSheet
         project={isShareOpen ? (projects.find((project) => project.id === activeProjectId) ?? null) : null}
         onClose={() => setIsShareOpen(false)}
+        signedIn={signedIn}
+        syncAvailable={serverConfigured || syncServerConfigured()}
+        authToken={authToken}
       />
     </div>
   );
