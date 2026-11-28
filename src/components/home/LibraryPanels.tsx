@@ -15,6 +15,8 @@ import {
   reportCommunityPlan,
 } from '../../sync/communityClient';
 import { countLabel } from '../../utils/countLabel';
+import { readCommunityPlanThumbnail } from '../../utils/projectThumbnail';
+import { runCommunityPlanThumbnailQueue } from '../../utils/projectThumbnailQueue';
 import { BuildPreviewImage } from '../ui/BuildPreviewImage';
 import { ManagePlanPhotosSheet } from '../community/ManagePlanPhotosSheet';
 
@@ -100,7 +102,8 @@ const PlanCard: React.FC<{
   onRefresh: () => void;
   onToast: (message: string) => void;
   onManagePhotos?: (plan: CommunityPlanSummary) => void;
-}> = ({ plan, owned, token, onOpen, onPreview, onRefresh, onToast, onManagePhotos }) => {
+  thumbRevision: number;
+}> = ({ plan, owned, token, onOpen, onPreview, onRefresh, onToast, onManagePhotos, thumbRevision }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
 
@@ -113,6 +116,8 @@ const PlanCard: React.FC<{
   return (
     <article className="project-card library-card" data-testid={`community-plan-${plan.id}`}>
       <BuildPreviewImage
+        key={`${plan.id}-${thumbRevision}`}
+        localSrc={plan.previewImageKey ? null : readCommunityPlanThumbnail(plan.id)}
         remoteKey={plan.previewImageKey}
         alt={`Preview of ${plan.title}`}
         testId={`community-plan-thumb-${plan.id}`}
@@ -257,6 +262,7 @@ export const CommunityPanel: React.FC<{
   const [paste, setPaste] = useState('');
   const [pasteError, setPasteError] = useState<string | null>(null);
   const [photoPlan, setPhotoPlan] = useState<CommunityPlanSummary | null>(null);
+  const [thumbRevision, setThumbRevision] = useState(0);
 
   const load = useCallback(() => {
     if (!syncAvailable) {
@@ -282,6 +288,15 @@ export const CommunityPanel: React.FC<{
   }, [signedIn, syncAvailable, token]);
 
   useEffect(() => { load(); }, [load, refreshKey]);
+
+  useEffect(() => {
+    if (loading || error) return undefined;
+    const unique = new Map<string, CommunityPlanSummary>();
+    for (const plan of [...featured, ...feed, ...mine]) unique.set(plan.id, plan);
+    return runCommunityPlanThumbnailQueue([...unique.values()], token, () => {
+      setThumbRevision((value) => value + 1);
+    });
+  }, [loading, error, featured, feed, mine, token]);
 
   return (
     <>
@@ -329,6 +344,7 @@ export const CommunityPanel: React.FC<{
                 onRefresh={load}
                 onToast={onToast}
                 onManagePhotos={token ? setPhotoPlan : undefined}
+                thumbRevision={thumbRevision}
               />
             ))}
           </div>
@@ -359,6 +375,7 @@ export const CommunityPanel: React.FC<{
                 onRefresh={load}
                 onToast={onToast}
                 onManagePhotos={token ? setPhotoPlan : undefined}
+                thumbRevision={thumbRevision}
               />
             ))}
           </div>
@@ -384,6 +401,7 @@ export const CommunityPanel: React.FC<{
                   onRefresh={load}
                   onToast={onToast}
                   onManagePhotos={token ? setPhotoPlan : undefined}
+                  thumbRevision={thumbRevision}
                 />
               ))}
             </div>

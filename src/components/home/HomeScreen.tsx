@@ -41,6 +41,7 @@ import { CommunityPlanDetailSheet } from '../community/CommunityPlanDetailSheet'
 import { CommunityPanel, TemplatePreviewSheet, TemplatesPanel } from './LibraryPanels';
 import { BuildPreviewImage } from '../ui/BuildPreviewImage';
 import { readProjectThumbnail } from '../../utils/projectThumbnail';
+import { collectStaleProjectThumbnails, runThumbnailQueue } from '../../utils/projectThumbnailQueue';
 import { AccountSyncStrip, ProfilePanel } from './ProfilePanel';
 
 const WELCOME_KEY = 'workbench_welcome_dismissed_v1';
@@ -57,6 +58,7 @@ export const HomeScreen: React.FC = () => {
   const [isImportSheetOpen, setIsImportSheetOpen] = useState(false);
   const [isNewProjectOpen, setIsNewProjectOpen] = useState(false);
   const [communityRefreshKey, setCommunityRefreshKey] = useState(0);
+  const [thumbRevision, setThumbRevision] = useState(0);
   const [shareProject, setShareProject] = useState<Parameters<typeof exportProjectJSON>[0] | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [showWelcome, setShowWelcome] = useState(() => {
@@ -91,6 +93,16 @@ export const HomeScreen: React.FC = () => {
   useEffect(() => {
     if (homeTab === 'community') refreshCommunity();
   }, [homeTab]);
+
+  useEffect(() => {
+    if (homeTab !== 'projects') return undefined;
+    const stale = collectStaleProjectThumbnails(projects);
+    if (!stale.length) return undefined;
+    return runThumbnailQueue(
+      stale.map((project) => ({ kind: 'project', project })),
+      () => setThumbRevision((value) => value + 1),
+    );
+  }, [homeTab, projects]);
 
   const showToast = (msg: string) => {
     setToastMessage(msg);
@@ -406,6 +418,7 @@ export const HomeScreen: React.FC = () => {
                   onClick={() => handleOpenProject(proj.id)}
                 >
                   <BuildPreviewImage
+                    key={`${proj.id}-${thumbRevision}`}
                     localSrc={readProjectThumbnail(proj.id)}
                     alt={`Preview of ${proj.name}`}
                     testId={`project-thumb-${proj.id}`}
