@@ -30,7 +30,10 @@ import { useIsPhone } from '../../hooks/useIsPhone';
 import { exportProjectJSON, importProjectFromJSON } from '../../utils/exportUtils';
 import { openProjectFile, openedMessage } from '../../utils/projectFile';
 import { saveMessage } from '../../native/fileExport';
-import { listDeviceShares, removeDeviceShare, type DeviceShare } from '../../utils/share';
+import { fetchCommunityPlan } from '../../sync/communityClient';
+import type { CommunityPlanDetail, CommunityPlanSummary } from '../../sync/community/types';
+import { useAccountStore } from '../../state/useAccountStore';
+import { syncServerConfigured } from '../../sync/client';
 import type { FurnitureObject, LengthUnit, PresetTemplate } from '../../types/furniture';
 import { NewProjectSheet } from '../modals/NewProjectSheet';
 import { ShareSheet } from '../share/ShareSheet';
@@ -41,7 +44,7 @@ const WELCOME_KEY = 'workbench_welcome_dismissed_v1';
 
 type PreviewState =
   | { kind: 'template'; template: PresetTemplate }
-  | { kind: 'share'; share: DeviceShare };
+  | { kind: 'community'; summary: CommunityPlanSummary; detail?: CommunityPlanDetail };
 
 export const HomeScreen: React.FC = () => {
   const isPhone = useIsPhone();
@@ -50,7 +53,7 @@ export const HomeScreen: React.FC = () => {
   const [toastMessage, setToastMessage] = useState<string | null>(null);
   const [isImportSheetOpen, setIsImportSheetOpen] = useState(false);
   const [isNewProjectOpen, setIsNewProjectOpen] = useState(false);
-  const [deviceShares, setDeviceShares] = useState<DeviceShare[]>(() => listDeviceShares());
+  const [communityRefreshKey, setCommunityRefreshKey] = useState(0);
   const [shareProject, setShareProject] = useState<Parameters<typeof exportProjectJSON>[0] | null>(null);
   const [preview, setPreview] = useState<PreviewState | null>(null);
   const [showWelcome, setShowWelcome] = useState(() => {
@@ -76,11 +79,14 @@ export const HomeScreen: React.FC = () => {
   } = useProjectStore();
 
   const { setView, preferences, updatePreferences, homeTab, setHomeTab } = useAppStore();
+  const authToken = useAccountStore((state) => state.token);
+  const signedIn = useAccountStore((state) => state.status === 'signed-in');
+  const serverConfigured = useAccountStore((state) => state.serverConfigured);
 
-  const refreshShares = () => setDeviceShares(listDeviceShares());
+  const refreshCommunity = () => setCommunityRefreshKey((value) => value + 1);
 
   useEffect(() => {
-    if (homeTab === 'community') refreshShares();
+    if (homeTab === 'community') refreshCommunity();
   }, [homeTab]);
 
   const showToast = (msg: string) => {
@@ -144,16 +150,25 @@ export const HomeScreen: React.FC = () => {
     setView('editor');
   };
 
-  const openDeviceShare = (share: DeviceShare) => {
-    const imported = importProjectFromJSON(JSON.stringify({ project: share.project }));
+  const openCommunityPlan = (plan: CommunityPlanDetail) => {
+    const imported = importProjectFromJSON(JSON.stringify({ project: plan.project }));
     if (!imported) {
-      showToast('Could not open that share.');
+      showToast('Could not open that plan.');
       return;
     }
-    imported.name = share.title;
+    imported.name = plan.title;
     importProject(imported);
     setPreview(null);
     setView('editor');
+  };
+
+  const previewCommunityPlan = (summary: CommunityPlanSummary) => {
+    setPreview({ kind: 'community', summary });
+    void fetchCommunityPlan(summary.id, authToken).then(({ plan }) => {
+      setPreview({ kind: 'community', summary, detail: plan });
+    }).catch(() => {
+      showToast('Could not load that preview.');
+    });
   };
 
   const importPastedPayload = (text: string): string | null => {
@@ -705,17 +720,14 @@ export const HomeScreen: React.FC = () => {
 
         {homeTab === 'community' && (
           <CommunityPanel
-            shares={deviceShares}
-            onStartTemplate={startTemplate}
-            onPreviewTemplate={(template) => setPreview({ kind: 'template', template })}
-            onOpenShare={openDeviceShare}
-            onPreviewShare={(share) => setPreview({ kind: 'share', share })}
-            onRemoveShare={(id) => {
-              removeDeviceShare(id);
-              refreshShares();
-              showToast('Removed from this device');
-            }}
+            token={authToken}
+            signedIn={signedIn}
+            syncAvailable={serverConfigured || syncServerConfigured()}
+            refreshKey={communityRefreshKey}
+            onOpenPlan={openCommunityPlan}
+            onPreviewPlan={previewCommunityPlan}
             onImportPayload={importPastedPayload}
+            onToast={showToast}
           />
         )}
 
@@ -776,7 +788,7 @@ export const HomeScreen: React.FC = () => {
                 <div className="step-num">6</div>
                 <div>
                   <h4>Generate Cut Lists & Share</h4>
-                  <p>Open Cut List for exact stock sizes, then Share to copy a payload, download JSON, or publish the project on this device.</p>
+                  <p>Open Cut List for exact stock sizes, then Share to copy a payload, export JSON, or publish to Community.</p>
                 </div>
               </div>
             </div>
@@ -817,9 +829,12 @@ export const HomeScreen: React.FC = () => {
       <ShareSheet
         project={shareProject}
         onClose={() => setShareProject(null)}
+        signedIn={signedIn}
+        syncAvailable={serverConfigured || syncServerConfigured()}
+        authToken={authToken}
         onPublished={() => {
-          refreshShares();
-          showToast('Published to Community on this device');
+          refreshCommunity();
+          showToast('Published to Community');
         }}
       />
 
@@ -835,15 +850,20 @@ export const HomeScreen: React.FC = () => {
         />
       )}
 
-      {preview?.kind === 'share' && (
+      {preview?.kind === 'community' && (
         <TemplatePreviewSheet
-          title={preview.share.title}
-          description="Saved on this device. Opening it makes a new editable copy."
-          badge="On this device"
-          rows={previewRows(preview.share.project.objects, preview.share.project.unit)}
+          title={preview.summary.title}
+          description={preview.summary.description || 'Public Community plan. Opening it makes a new editable copy.'}
+          badge={preview.summary.creatorName}
+          rows={preview.detail
+            ? previewRows(preview.detail.project.objects, preview.detail.project.unit)
+            : []}
           startLabel="Open copy"
           onClose={() => setPreview(null)}
-          onStart={() => openDeviceShare(preview.share)}
+          onStart={() => {
+            if (preview.detail) openCommunityPlan(preview.detail);
+            else void fetchCommunityPlan(preview.summary.id, authToken).then(({ plan }) => openCommunityPlan(plan));
+          }}
         />
       )}
 

@@ -22,4 +22,4 @@ The Vite dev server uses an in-memory copy of the same counters (reset when the 
 
 ## Schema
 
-Fresh databases: `schema.sql` (includes `auth_attempts`). Existing remote D1: apply `migrations/0001_auth_attempts.sql` (see the deploy checklist in the PR that added it). Do not put secrets in this folder.
+Fresh databases: `schema.sql` (includes `auth_attempts`). Existing remote D1: apply migrations in order (`0001_auth_attempts.sql`, then `0002_community_plans.sql` for Community). See `docs/community.md` for deploy steps. Do not put secrets in this folder.

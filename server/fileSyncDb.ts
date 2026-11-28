@@ -1,9 +1,11 @@
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import { MemoryCommunityStore } from '../src/sync/community/memoryStore.ts';
 import { MemorySyncDb } from '../src/sync/memoryDb.ts';
 import type { Account, SyncRecord } from '../src/sync/types.ts';
 
 export class FileSyncDb extends MemorySyncDb {
+  readonly community = new MemoryCommunityStore();
   private readonly filePath: string;
   private chain: Promise<void> = Promise.resolve();
 
@@ -21,7 +23,11 @@ export class FileSyncDb extends MemorySyncDb {
   private async load() {
     try {
       const raw = await readFile(this.filePath, 'utf8');
-      this.restore(JSON.parse(raw) as Parameters<MemorySyncDb['restore']>[0]);
+      const data = JSON.parse(raw) as Parameters<MemorySyncDb['restore']>[0] & {
+        community?: Parameters<MemoryCommunityStore['restore']>[0];
+      };
+      this.restore(data);
+      this.community.restore(data.community ?? {});
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
       if (code !== 'ENOENT') throw error;
@@ -31,7 +37,7 @@ export class FileSyncDb extends MemorySyncDb {
   private persist() {
     this.chain = this.chain.then(async () => {
       await mkdir(path.dirname(this.filePath), { recursive: true });
-      await writeFile(this.filePath, JSON.stringify(this.snapshot()));
+      await writeFile(this.filePath, JSON.stringify({ ...this.snapshot(), community: this.community.snapshot() }));
     });
     return this.chain;
   }

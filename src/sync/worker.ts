@@ -8,6 +8,7 @@ import { mockDescribe } from '../ai/mock.ts';
 import { DESCRIBE_CLOUD_ENABLED } from '../config/features.ts';
 import { appleRevokeConfig, revokeAppleAuthorization, type AppleRevokeEnv } from './appleRevoke.ts';
 import type { SyncHandlerOptions } from './handler.ts';
+import { D1CommunityStore } from './community/d1Store.ts';
 
 export interface WorkerEnv extends AppleRevokeEnv {
   DB?: D1Like;
@@ -29,6 +30,8 @@ export interface WorkerEnv extends AppleRevokeEnv {
   AI_MOCK?: string;
   /** Cloudflare rate-limit binding ([[ratelimits]] in wrangler.toml); per-isolate fallback without it. */
   AI_LIMITER?: RateLimiter;
+  /** Comma-separated account ids allowed to moderate Community plans. */
+  COMMUNITY_ADMIN_ACCOUNT_IDS?: string;
 }
 
 /**
@@ -70,6 +73,7 @@ export default {
     }
     const audience = env.APPLE_AUDIENCE?.trim() || APPLE_AUDIENCE;
     const allowDev = env.ALLOW_DEV_AUTH === '1';
+    const communityAdminIds = env.COMMUNITY_ADMIN_ACCOUNT_IDS?.split(',').map((id) => id.trim()).filter(Boolean);
     return handleSyncRequest(request, {
       db: new D1SyncDb(env.DB),
       // New bundle id plus the old one, so builds installed before the rename keep signing in.
@@ -78,6 +82,8 @@ export default {
       ai: aiOptions(env),
       appleRevoke: appleRevokeOption(env, audience),
       rateLimit: new D1AuthAttemptStore(env.DB),
+      community: new D1CommunityStore(env.DB),
+      communityAdminIds,
     });
   },
 };

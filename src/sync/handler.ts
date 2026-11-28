@@ -19,6 +19,8 @@ import {
 import { handleAiDescribe, type AiConfig } from '../ai/aiHandler.ts';
 import type { AiSpec } from '../ai/spec.ts';
 import type { AppleRevokeResult } from './appleRevoke.ts';
+import { handleCommunityRequest, type CommunityHandlerOptions } from './community/handler.ts';
+import type { CommunityStore } from './community/store.ts';
 
 export interface SyncHandlerOptions {
   db: SyncDatabase;
@@ -36,6 +38,10 @@ export interface SyncHandlerOptions {
   rateLimit?: AuthAttemptStore;
   /** Clock, for tests. */
   now?: () => number;
+  /** Public plan sharing (Community tab). */
+  community?: CommunityStore;
+  /** Account ids allowed to moderate featured/hidden plans. */
+  communityAdminIds?: string[];
 }
 
 /** PUT /projects body larger than this is refused (413). */
@@ -271,6 +277,7 @@ export async function handleSyncRequest(request: Request, options: SyncHandlerOp
       if (result && !result.revoked) console.warn(`apple revoke skipped: ${result.reason}`);
     }
     await db.deleteSessionsForAccount(account.id);
+    if (options.community) await options.community.deletePlansForCreator(account.id);
     await db.deleteAccount(account.id);
     let message = 'Workbench projects and this session were deleted.';
     if (account.provider === 'apple') {
@@ -303,6 +310,20 @@ export async function handleSyncRequest(request: Request, options: SyncHandlerOp
     }
     for (const record of body.records) await db.upsertRecord(account.id, record);
     return json({ records: await db.listRecords(account.id) });
+  }
+
+  const communityOptions: CommunityHandlerOptions | undefined = options.community
+    ? {
+        db,
+        community: options.community,
+        rateLimit: options.rateLimit,
+        communityAdminIds: options.communityAdminIds,
+        now: options.now,
+      }
+    : undefined;
+  if (communityOptions) {
+    const communityResponse = await handleCommunityRequest(request, path, json, communityOptions);
+    if (communityResponse) return communityResponse;
   }
 
   return json({ error: 'Not found.' }, 404);

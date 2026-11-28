@@ -62,7 +62,7 @@ function readBody<T>(text: string): T & { error?: string } {
   }
 }
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
+export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!syncServerConfigured()) throw new Error(SYNC_SERVER_UNCONFIGURED);
   const headers = new Headers(init.headers);
   if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');

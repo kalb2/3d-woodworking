@@ -75,6 +75,7 @@ export function syncDevPlugin(): Plugin {
         identity,
         config: { devSignIn: true, mode: 'dev', appleAudience: APPLE_AUDIENCE },
         rateLimit,
+        community: db.community,
         // Describe it on the dev server: AI_API_KEY (and AI_BASE_URL/AI_MODEL) from the shell, or AI_MOCK=1.
         ai: {
           config: {
