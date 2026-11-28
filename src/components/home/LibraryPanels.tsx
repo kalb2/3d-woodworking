@@ -15,6 +15,8 @@ import {
   reportCommunityPlan,
 } from '../../sync/communityClient';
 import { countLabel } from '../../utils/countLabel';
+import { BuildPreviewImage } from '../ui/BuildPreviewImage';
+import { ManagePlanPhotosSheet } from '../community/ManagePlanPhotosSheet';
 
 const CATEGORIES: Array<TemplateCategory | 'All'> = ['All', 'Blocks', 'Boards', 'Rounds', 'Layouts'];
 /** Display names; the stored category id 'Layouts' reads as 'Assemblies' (everything here is a template). */
@@ -97,7 +99,8 @@ const PlanCard: React.FC<{
   onPreview: (plan: CommunityPlanSummary) => void;
   onRefresh: () => void;
   onToast: (message: string) => void;
-}> = ({ plan, owned, token, onOpen, onPreview, onRefresh, onToast }) => {
+  onManagePhotos?: (plan: CommunityPlanSummary) => void;
+}> = ({ plan, owned, token, onOpen, onPreview, onRefresh, onToast, onManagePhotos }) => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
 
@@ -109,6 +112,11 @@ const PlanCard: React.FC<{
 
   return (
     <article className="project-card library-card" data-testid={`community-plan-${plan.id}`}>
+      <BuildPreviewImage
+        remoteKey={plan.previewImageKey}
+        alt={`Preview of ${plan.title}`}
+        testId={`community-plan-thumb-${plan.id}`}
+      />
       <div className="card-header community-card-header">
         <div className="card-title">{plan.title}</div>
         <div className="community-card-more">
@@ -144,6 +152,11 @@ const PlanCard: React.FC<{
                   >
                     <span>Block maker</span>
                   </button>
+              )}
+              {owned && token && onManagePhotos && (
+                <button type="button" onClick={() => { onManagePhotos(plan); setMenuOpen(false); }}>
+                  <span>Build photos</span>
+                </button>
               )}
               {owned && token && (
                 <button
@@ -243,6 +256,7 @@ export const CommunityPanel: React.FC<{
   const [importOpen, setImportOpen] = useState(false);
   const [paste, setPaste] = useState('');
   const [pasteError, setPasteError] = useState<string | null>(null);
+  const [photoPlan, setPhotoPlan] = useState<CommunityPlanSummary | null>(null);
 
   const load = useCallback(() => {
     if (!syncAvailable) {
@@ -270,6 +284,7 @@ export const CommunityPanel: React.FC<{
   useEffect(() => { load(); }, [load, refreshKey]);
 
   return (
+    <>
     <div className="library-panel" data-testid="community-panel">
       <div className="library-intro">
         <h3>Community</h3>
@@ -313,6 +328,7 @@ export const CommunityPanel: React.FC<{
                 onPreview={onPreviewPlan}
                 onRefresh={load}
                 onToast={onToast}
+                onManagePhotos={token ? setPhotoPlan : undefined}
               />
             ))}
           </div>
@@ -340,11 +356,12 @@ export const CommunityPanel: React.FC<{
                   token={token}
                   onOpen={onOpenPlan}
                   onPreview={onPreviewPlan}
-                  onRefresh={load}
-                  onToast={onToast}
-                />
-              ))}
-            </div>
+                onRefresh={load}
+                onToast={onToast}
+                onManagePhotos={token ? setPhotoPlan : undefined}
+              />
+            ))}
+          </div>
           )}
         </>
       )}
@@ -366,6 +383,7 @@ export const CommunityPanel: React.FC<{
                   onPreview={onPreviewPlan}
                   onRefresh={load}
                   onToast={onToast}
+                  onManagePhotos={token ? setPhotoPlan : undefined}
                 />
               ))}
             </div>
@@ -417,6 +435,16 @@ export const CommunityPanel: React.FC<{
         </form>
       )}
     </div>
+    {photoPlan && token && (
+      <ManagePlanPhotosSheet
+        plan={photoPlan}
+        token={token}
+        onClose={() => setPhotoPlan(null)}
+        onChanged={load}
+        onToast={onToast}
+      />
+    )}
+    </>
   );
 };
 

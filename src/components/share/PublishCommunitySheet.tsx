@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Loader2, Users, X } from 'lucide-react';
 import type { FurnitureProject } from '../../types/furniture';
-import { publishCommunityPlan } from '../../sync/communityClient';
+import { publishCommunityPlan, uploadPlanPreview } from '../../sync/communityClient';
+import { captureProjectThumbnail, projectThumbnailBlob } from '../../utils/projectThumbnail';
 import { COMMUNITY_DESC_MAX, COMMUNITY_TITLE_MAX } from '../../sync/community/types';
 
 interface PublishCommunitySheetProps {
@@ -69,17 +70,34 @@ export const PublishCommunitySheet: React.FC<PublishCommunitySheetProps> = ({
           data-testid="publish-community-submit"
           onClick={() => {
             setBusy(true);
-            void publishCommunityPlan(token, {
-              title: title.trim(),
-              description: description.trim(),
-              project,
-            }).then(() => {
-              onPublished();
-              onClose();
-              onNotice('Published to Community.');
-            }).catch((error: unknown) => {
-              onNotice(error instanceof Error ? error.message : 'Could not publish this plan.');
-            }).finally(() => setBusy(false));
+            void (async () => {
+              try {
+                const { plan } = await publishCommunityPlan(token, {
+                  title: title.trim(),
+                  description: description.trim(),
+                  project,
+                });
+                captureProjectThumbnail(project);
+                const blob = await projectThumbnailBlob(project.id);
+                if (blob) {
+                  try {
+                    await uploadPlanPreview(token, plan.id, blob);
+                  } catch {
+                    onNotice('Published, but the preview image did not upload.');
+                    onPublished();
+                    onClose();
+                    return;
+                  }
+                }
+                onPublished();
+                onClose();
+                onNotice('Published to Community.');
+              } catch (error: unknown) {
+                onNotice(error instanceof Error ? error.message : 'Could not publish this plan.');
+              } finally {
+                setBusy(false);
+              }
+            })();
           }}
         >
           {busy ? <Loader2 size={18} className="community-spinner" /> : <Users size={18} />}

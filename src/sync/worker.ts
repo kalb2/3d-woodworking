@@ -9,6 +9,7 @@ import { DESCRIBE_CLOUD_ENABLED } from '../config/features.ts';
 import { appleRevokeConfig, revokeAppleAuthorization, type AppleRevokeEnv } from './appleRevoke.ts';
 import type { SyncHandlerOptions } from './handler.ts';
 import { D1CommunityStore } from './community/d1Store.ts';
+import { R2CommunityMedia, type R2Like } from './community/media.ts';
 
 export interface WorkerEnv extends AppleRevokeEnv {
   DB?: D1Like;
@@ -32,6 +33,7 @@ export interface WorkerEnv extends AppleRevokeEnv {
   AI_LIMITER?: RateLimiter;
   /** Comma-separated account ids allowed to moderate Community plans. */
   COMMUNITY_ADMIN_ACCOUNT_IDS?: string;
+  COMMUNITY_MEDIA?: R2Like;
 }
 
 /**
@@ -83,6 +85,7 @@ export default {
       appleRevoke: appleRevokeOption(env, audience),
       rateLimit: new D1AuthAttemptStore(env.DB),
       community: new D1CommunityStore(env.DB),
+      communityMedia: env.COMMUNITY_MEDIA ? new R2CommunityMedia(env.COMMUNITY_MEDIA) : undefined,
       communityAdminIds,
     });
   },

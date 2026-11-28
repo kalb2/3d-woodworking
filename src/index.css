@@ -2565,6 +2565,96 @@ html, body, #root {
   background: #fff;
 }
 
+.build-preview-image {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+  border-radius: 12px;
+  margin-bottom: 10px;
+  background: #f8fafc;
+}
+
+.build-preview-placeholder {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 12px;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(145deg, #f8fafc, #e2e8f0);
+  color: var(--text-muted);
+}
+
+.community-photo-gallery {
+  margin: 14px 0;
+}
+
+.community-gallery-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 13px;
+}
+
+.community-gallery-stage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.community-gallery-stage button {
+  border: none;
+  background: transparent;
+  color: var(--text-main);
+  cursor: pointer;
+  padding: 4px;
+}
+
+.community-gallery-photo {
+  flex: 1;
+  width: 100%;
+  max-height: 220px;
+  object-fit: cover;
+  border-radius: 12px;
+}
+
+.community-photo-manage-list {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.community-photo-thumb {
+  position: relative;
+  margin: 0;
+}
+
+.community-photo-thumb img {
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 10px;
+}
+
+.community-photo-thumb button {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  border: none;
+  border-radius: 8px;
+  padding: 4px;
+  background: rgba(15, 23, 42, 0.72);
+  color: white;
+  cursor: pointer;
+}
+
+.community-detail-sheet .community-detail-report {
+  margin-top: 12px;
+}
+
 .community-spinner {
   animation: community-spin 0.9s linear infinite;
 }

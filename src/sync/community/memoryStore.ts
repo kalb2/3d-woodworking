@@ -1,7 +1,16 @@
 import type { FurnitureProject } from '../../types/furniture.ts';
 import type { Account } from '../types.ts';
-import type { CommunityPlanDetail, CommunityPlanSummary, PlanPreviewSnapshot, PlanVisibility } from './types.ts';
+import type {
+  CommunityPlanDetail,
+  CommunityPlanPhoto,
+  CommunityPlanSummary,
+  PlanPreviewSnapshot,
+  PlanVisibility,
+} from './types.ts';
 import type { CommunityPlanInput, CommunityStore } from './store.ts';
+import { COMMUNITY_REPORT_HIDE_THRESHOLD } from './types.ts';
+
+const PHOTO_REPORT_HIDE_THRESHOLD = 3;
 
 interface PlanRow {
   id: string;
@@ -10,11 +19,22 @@ interface PlanRow {
   description: string;
   project: FurnitureProject;
   preview?: PlanPreviewSnapshot;
+  previewImageKey?: string | null;
   publishedAt: number;
   updatedAt: number;
   visibility: PlanVisibility;
   featured: boolean;
   priceTier: number | null;
+  reportCount: number;
+}
+
+interface PhotoRow {
+  id: string;
+  planId: string;
+  objectKey: string;
+  sortOrder: number;
+  createdAt: number;
+  visibility: PlanVisibility;
   reportCount: number;
 }
 
@@ -24,10 +44,12 @@ interface ReportRow {
   reporterId: string | null;
   reason: string;
   createdAt: number;
+  photoId?: string | null;
 }
 
 export interface CommunitySnapshot {
   plans: PlanRow[];
+  photos: PhotoRow[];
   reports: ReportRow[];
   blocks: [string, string, number][];
   creatorNames: [string, string][];
@@ -35,6 +57,7 @@ export interface CommunitySnapshot {
 
 export class MemoryCommunityStore implements CommunityStore {
   private plans = new Map<string, PlanRow>();
+  private photos = new Map<string, PhotoRow[]>();
   private reports: ReportRow[] = [];
   private blocks = new Map<string, Set<string>>();
   private creatorNames = new Map<string, string>();
@@ -50,6 +73,7 @@ export class MemoryCommunityStore implements CommunityStore {
   snapshot(): CommunitySnapshot {
     return {
       plans: [...this.plans.values()],
+      photos: [...this.photos.values()].flat(),
       reports: [...this.reports],
       blocks: [...this.blocks.entries()].flatMap(([blocker, blockedSet]) =>
         [...blockedSet].map((blocked) => [blocker, blocked, 0] as [string, string, number]),
@@ -60,10 +84,17 @@ export class MemoryCommunityStore implements CommunityStore {
 
   restore(data: Partial<CommunitySnapshot>) {
     this.plans.clear();
+    this.photos.clear();
     this.reports = [];
     this.blocks.clear();
     this.creatorNames.clear();
     for (const plan of data.plans ?? []) this.plans.set(plan.id, { ...plan });
+    this.photos.clear();
+    for (const photo of data.photos ?? []) {
+      const list = this.photos.get(photo.planId) ?? [];
+      list.push({ ...photo });
+      this.photos.set(photo.planId, list);
+    }
     this.reports = [...(data.reports ?? [])];
     for (const [blocker, blocked] of data.blocks ?? []) {
       const set = this.blocks.get(blocker) ?? new Set();
@@ -71,6 +102,17 @@ export class MemoryCommunityStore implements CommunityStore {
       this.blocks.set(blocker, set);
     }
     for (const [id, name] of data.creatorNames ?? []) this.creatorNames.set(id, name);
+  }
+
+  private photoModel(row: PhotoRow): CommunityPlanPhoto {
+    return {
+      id: row.id,
+      planId: row.planId,
+      objectKey: row.objectKey,
+      sortOrder: row.sortOrder,
+      visibility: row.visibility,
+      reportCount: row.reportCount,
+    };
   }
 
   private summary(row: PlanRow): CommunityPlanSummary {
@@ -85,9 +127,17 @@ export class MemoryCommunityStore implements CommunityStore {
       featured: row.featured,
       priceTier: row.priceTier,
       preview: row.preview,
+      previewImageKey: row.previewImageKey ?? null,
       reportCount: row.reportCount,
       visibility: row.visibility,
     };
+  }
+
+  private visiblePhotos(planId: string): CommunityPlanPhoto[] {
+    return [...(this.photos.get(planId) ?? [])]
+      .filter((row) => row.visibility === 'public')
+      .sort((a, b) => a.sortOrder - b.sortOrder)
+      .map((row) => this.photoModel(row));
   }
 
   async listPublicPlans(options: {
@@ -114,7 +164,7 @@ export class MemoryCommunityStore implements CommunityStore {
   async getPlan(id: string): Promise<CommunityPlanDetail | null> {
     const row = this.plans.get(id);
     if (!row || row.visibility === 'removed') return null;
-    return { ...this.summary(row), project: row.project };
+    return { ...this.summary(row), project: row.project, photos: this.visiblePhotos(id) };
   }
 
   async createPlan(input: CommunityPlanInput): Promise<CommunityPlanSummary> {
@@ -125,6 +175,7 @@ export class MemoryCommunityStore implements CommunityStore {
       description: input.description,
       project: input.project,
       preview: input.preview,
+      previewImageKey: input.previewImageKey ?? null,
       publishedAt: input.publishedAt,
       updatedAt: input.updatedAt,
       visibility: 'public',
@@ -175,14 +226,25 @@ export class MemoryCommunityStore implements CommunityStore {
     reporterId: string | null,
     reason: string,
     createdAt: number,
-  ): Promise<{ duplicate: boolean; reportCount: number }> {
+    photoId?: string | null,
+  ): Promise<{ duplicate: boolean; reportCount: number; photoReportCount?: number }> {
     const row = this.plans.get(planId);
     if (!row) return { duplicate: false, reportCount: 0 };
-    if (reporterId && this.reports.some((item) => item.planId === planId && item.reporterId === reporterId)) {
+    if (reporterId && this.reports.some((item) => item.planId === planId && item.reporterId === reporterId
+      && (photoId ? item.photoId === photoId : !item.photoId))) {
       return { duplicate: true, reportCount: row.reportCount };
     }
-    this.reports.push({ id: crypto.randomUUID(), planId, reporterId, reason, createdAt });
+    this.reports.push({ id: crypto.randomUUID(), planId, reporterId, reason, createdAt, photoId: photoId ?? null });
+    if (photoId) {
+      const list = this.photos.get(planId) ?? [];
+      const photo = list.find((item) => item.id === photoId);
+      if (!photo) return { duplicate: false, reportCount: row.reportCount };
+      photo.reportCount += 1;
+      if (photo.reportCount >= PHOTO_REPORT_HIDE_THRESHOLD) photo.visibility = 'hidden';
+      return { duplicate: false, reportCount: row.reportCount, photoReportCount: photo.reportCount };
+    }
     row.reportCount += 1;
+    if (row.reportCount >= COMMUNITY_REPORT_HIDE_THRESHOLD) row.visibility = 'hidden';
     return { duplicate: false, reportCount: row.reportCount };
   }
 
@@ -208,5 +270,83 @@ export class MemoryCommunityStore implements CommunityStore {
     for (const row of this.plans.values()) {
       if (row.creatorId === creatorId) row.visibility = 'removed';
     }
+  }
+
+  async setPreviewImageKey(planId: string, creatorId: string, key: string): Promise<boolean> {
+    const row = this.plans.get(planId);
+    if (!row || row.creatorId !== creatorId) return false;
+    row.previewImageKey = key;
+    row.updatedAt = Date.now();
+    return true;
+  }
+
+  async listPlanPhotos(planId: string): Promise<CommunityPlanPhoto[]> {
+    return this.visiblePhotos(planId);
+  }
+
+  async countPlanPhotos(planId: string): Promise<number> {
+    return (this.photos.get(planId) ?? []).filter((row) => row.visibility !== 'removed').length;
+  }
+
+  async addPlanPhoto(input: {
+    id: string;
+    planId: string;
+    objectKey: string;
+    sortOrder: number;
+    createdAt: number;
+  }): Promise<CommunityPlanPhoto> {
+    const row: PhotoRow = {
+      id: input.id,
+      planId: input.planId,
+      objectKey: input.objectKey,
+      sortOrder: input.sortOrder,
+      createdAt: input.createdAt,
+      visibility: 'public',
+      reportCount: 0,
+    };
+    const list = this.photos.get(input.planId) ?? [];
+    list.push(row);
+    this.photos.set(input.planId, list);
+    return this.photoModel(row);
+  }
+
+  async deletePlanPhoto(planId: string, photoId: string, creatorId: string): Promise<boolean> {
+    const row = this.plans.get(planId);
+    if (!row || row.creatorId !== creatorId) return false;
+    const list = this.photos.get(planId) ?? [];
+    const next = list.filter((item) => item.id !== photoId);
+    if (next.length === list.length) return false;
+    this.photos.set(planId, next);
+    return true;
+  }
+
+  async reorderPlanPhotos(planId: string, creatorId: string, photoIds: string[]): Promise<CommunityPlanPhoto[] | null> {
+    const row = this.plans.get(planId);
+    if (!row || row.creatorId !== creatorId) return null;
+    const list = this.photos.get(planId) ?? [];
+    if (photoIds.length !== list.length) return null;
+    const byId = new Map(list.map((item) => [item.id, item]));
+    const reordered = photoIds.map((id, index) => {
+      const item = byId.get(id);
+      if (!item) throw new Error('missing photo');
+      item.sortOrder = index;
+      return item;
+    });
+    this.photos.set(planId, reordered);
+    return reordered.map((item) => this.photoModel(item));
+  }
+
+  async getPhoto(planId: string, photoId: string): Promise<CommunityPlanPhoto | null> {
+    const photo = (this.photos.get(planId) ?? []).find((item) => item.id === photoId);
+    return photo ? this.photoModel(photo) : null;
+  }
+
+  async hidePhoto(planId: string, photoId: string): Promise<void> {
+    const photo = (this.photos.get(planId) ?? []).find((item) => item.id === photoId);
+    if (photo) photo.visibility = 'hidden';
+  }
+
+  async planOwnerId(planId: string): Promise<string | null> {
+    return this.plans.get(planId)?.creatorId ?? null;
   }
 }

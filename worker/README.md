@@ -22,4 +22,4 @@ The Vite dev server uses an in-memory copy of the same counters (reset when the 
 
 ## Schema
 
-Fresh databases: `schema.sql` (includes `auth_attempts`). Existing remote D1: apply migrations in order (`0001_auth_attempts.sql`, then `0002_community_plans.sql` for Community). See `docs/community.md` for deploy steps. Do not put secrets in this folder.
+Fresh databases: `schema.sql` (includes `auth_attempts`). Existing remote D1: apply migrations in order through `0003_community_media.sql` for Community previews/photos. R2 bucket `workbench-community` (binding `COMMUNITY_MEDIA`). See `docs/community.md` for deploy steps. Do not put secrets in this folder.

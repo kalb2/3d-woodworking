@@ -15,6 +15,8 @@ import {
   reportActorBucket,
 } from './rateLimit.ts';
 import type { CommunityStore } from './store.ts';
+import { handleCommunityMediaRoutes, type CommunityMediaOptions } from './mediaRoutes.ts';
+import type { CommunityMedia } from './media.ts';
 import {
   COMMUNITY_FEED_DEFAULT_LIMIT,
   COMMUNITY_PAYLOAD_MAX_CHARS,
@@ -25,6 +27,7 @@ import {
 export interface CommunityHandlerOptions {
   db: SyncDatabase;
   community: CommunityStore;
+  media?: CommunityMedia;
   rateLimit?: AuthAttemptStore;
   communityAdminIds?: string[];
   now?: () => number;
@@ -68,6 +71,17 @@ export async function handleCommunityRequest(
   const sub = path.slice('/community'.length) || '/';
   const { community, db } = options;
   const now = (options.now ?? Date.now)();
+
+  const mediaOptions: CommunityMediaOptions = {
+    db,
+    community,
+    media: options.media,
+    rateLimit: options.rateLimit,
+    communityAdminIds: options.communityAdminIds,
+    now: options.now ?? Date.now,
+  };
+  const mediaResponse = await handleCommunityMediaRoutes(request, sub, json, mediaOptions);
+  if (mediaResponse) return mediaResponse;
 
   if (request.method === 'GET' && sub === '/plans') {
     const url = new URL(request.url);

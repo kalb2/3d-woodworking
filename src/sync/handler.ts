@@ -40,6 +40,7 @@ export interface SyncHandlerOptions {
   now?: () => number;
   /** Public plan sharing (Community tab). */
   community?: CommunityStore;
+  communityMedia?: import('./community/media.ts').CommunityMedia;
   /** Account ids allowed to moderate featured/hidden plans. */
   communityAdminIds?: string[];
 }
@@ -316,6 +317,7 @@ export async function handleSyncRequest(request: Request, options: SyncHandlerOp
     ? {
         db,
         community: options.community,
+        media: options.communityMedia,
         rateLimit: options.rateLimit,
         communityAdminIds: options.communityAdminIds,
         now: options.now,

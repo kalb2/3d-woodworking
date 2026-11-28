@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { handleSyncRequest } from '../handler';
 import { MemorySyncDb } from '../memoryDb';
 import { MemoryAuthAttemptStore } from '../rateLimit';
+import { MemoryCommunityMedia } from './media.ts';
 import { MemoryCommunityStore } from './memoryStore';
 import { COMMUNITY_REPORT_HIDE_THRESHOLD } from './types';
 import { acceptedAppleAudiences, type IdentityResolver } from '../types';
@@ -10,13 +11,14 @@ import { templateProject } from '../../plans/testProjects';
 const config = { devSignIn: false, mode: 'cloud' as const, appleAudience: 'com.k24corp.workbench' };
 const unused: IdentityResolver = { resolve: async () => ({ error: 'unused', status: 400 }) };
 
-function opts(db: MemorySyncDb, community: MemoryCommunityStore, extra: { adminId?: string } = {}) {
+function opts(db: MemorySyncDb, community: MemoryCommunityStore, extra: { adminId?: string; media?: MemoryCommunityMedia } = {}) {
   return {
     db,
     identity: unused,
     config,
     rateLimit: new MemoryAuthAttemptStore(),
     community,
+    communityMedia: extra.media ?? new MemoryCommunityMedia(),
     communityAdminIds: extra.adminId ? [extra.adminId] : [],
   };
 }
@@ -140,6 +142,33 @@ describe('community plans', () => {
     );
     const feedBody = await feed.json() as { plans: { id: string }[] };
     expect(feedBody.plans.some((item) => item.id === plan.id)).toBe(false);
+  });
+
+  it('uploads a plan preview image', async () => {
+    const db = new MemorySyncDb();
+    const community = new MemoryCommunityStore();
+    const media = new MemoryCommunityMedia();
+    const created = await signup(db, community, 'visual');
+    const { token } = await created.json() as { token: string };
+    const publish = await handleSyncRequest(jsonRequest('/community/plans', {
+      title: 'Visual plan',
+      description: 'With preview',
+      project: sampleProject(),
+    }, { token }), opts(db, community, { media }));
+    const { plan } = await publish.json() as { plan: { id: string } };
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
+    const put = await handleSyncRequest(new Request(`https://w.example/api/v1/community/plans/${plan.id}/preview`, {
+      method: 'PUT',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'image/jpeg' },
+      body: jpeg,
+    }), opts(db, community, { media }));
+    expect(put.status).toBe(200);
+    const feed = await handleSyncRequest(
+      new Request(`https://w.example/api/v1/community/plans/${plan.id}`, { method: 'GET' }),
+      opts(db, community, { media }),
+    );
+    const body = await feed.json() as { plan: { previewImageKey: string } };
+    expect(body.plan.previewImageKey).toMatch(/^previews\//);
   });
 
   it('allows admins to feature a plan', async () => {

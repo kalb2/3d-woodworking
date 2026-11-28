@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Box } from 'lucide-react';
 import { useProjectStore } from './state/useProjectStore';
 import { useAccountStore } from './state/useAccountStore';
@@ -26,6 +26,7 @@ import { SaveErrorBanner } from './components/layout/SaveErrorBanner';
 import { TransformMenu } from './components/layout/TransformMenu';
 import { ShareSheet } from './components/share/ShareSheet';
 import { syncServerConfigured } from './sync/client';
+import { captureProjectThumbnail } from './utils/projectThumbnail';
 import { JoinSheet } from './joinery/JoinSheet';
 import { DescribeSheet } from './ai/DescribeSheet';
 
@@ -49,6 +50,21 @@ export const App: React.FC = () => {
   const isPhone = useIsPhone();
   const [isCutListOpen, setIsCutListOpen] = useState(false);
   const [isShareOpen, setIsShareOpen] = useState(false);
+  const prevView = useRef(currentView);
+  const activeProject = projects.find((project) => project.id === activeProjectId) ?? null;
+
+  useEffect(() => {
+    if (prevView.current === 'editor' && currentView === 'home' && activeProject) {
+      queueMicrotask(() => captureProjectThumbnail(activeProject));
+    }
+    prevView.current = currentView;
+  }, [currentView, activeProject]);
+
+  useEffect(() => {
+    if (currentView !== 'editor' || !activeProject) return;
+    const handle = window.setTimeout(() => captureProjectThumbnail(activeProject), 2500);
+    return () => clearTimeout(handle);
+  }, [currentView, activeProject?.id, activeProject?.updatedAt]);
 
   useEffect(() => {
     loadProjects();

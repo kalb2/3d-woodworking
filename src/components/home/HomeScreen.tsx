@@ -37,14 +37,17 @@ import { syncServerConfigured } from '../../sync/client';
 import type { FurnitureObject, LengthUnit, PresetTemplate } from '../../types/furniture';
 import { NewProjectSheet } from '../modals/NewProjectSheet';
 import { ShareSheet } from '../share/ShareSheet';
+import { CommunityPlanDetailSheet } from '../community/CommunityPlanDetailSheet';
 import { CommunityPanel, TemplatePreviewSheet, TemplatesPanel } from './LibraryPanels';
+import { BuildPreviewImage } from '../ui/BuildPreviewImage';
+import { readProjectThumbnail } from '../../utils/projectThumbnail';
 import { AccountSyncStrip, ProfilePanel } from './ProfilePanel';
 
 const WELCOME_KEY = 'workbench_welcome_dismissed_v1';
 
 type PreviewState =
   | { kind: 'template'; template: PresetTemplate }
-  | { kind: 'community'; summary: CommunityPlanSummary; detail?: CommunityPlanDetail };
+  | { kind: 'community'; summary: CommunityPlanSummary; detail: CommunityPlanDetail | null };
 
 export const HomeScreen: React.FC = () => {
   const isPhone = useIsPhone();
@@ -163,7 +166,7 @@ export const HomeScreen: React.FC = () => {
   };
 
   const previewCommunityPlan = (summary: CommunityPlanSummary) => {
-    setPreview({ kind: 'community', summary });
+    setPreview({ kind: 'community', summary, detail: null });
     void fetchCommunityPlan(summary.id, authToken).then(({ plan }) => {
       setPreview({ kind: 'community', summary, detail: plan });
     }).catch(() => {
@@ -402,6 +405,11 @@ export const HomeScreen: React.FC = () => {
                   className={`project-card ${isActive ? 'active' : ''}`}
                   onClick={() => handleOpenProject(proj.id)}
                 >
+                  <BuildPreviewImage
+                    localSrc={readProjectThumbnail(proj.id)}
+                    alt={`Preview of ${proj.name}`}
+                    testId={`project-thumb-${proj.id}`}
+                  />
                   <div className="card-header">
                     {isEditing ? (
                       <div style={{ display: 'flex', gap: 6, width: '100%' }} onClick={(e) => e.stopPropagation()}>
@@ -851,19 +859,19 @@ export const HomeScreen: React.FC = () => {
       )}
 
       {preview?.kind === 'community' && (
-        <TemplatePreviewSheet
-          title={preview.summary.title}
-          description={preview.summary.description || 'Public Community plan. Opening it makes a new editable copy.'}
-          badge={preview.summary.creatorName}
+        <CommunityPlanDetailSheet
+          summary={preview.summary}
+          detail={preview.detail}
+          token={authToken}
           rows={preview.detail
             ? previewRows(preview.detail.project.objects, preview.detail.project.unit)
             : []}
-          startLabel="Open copy"
           onClose={() => setPreview(null)}
-          onStart={() => {
+          onOpenCopy={() => {
             if (preview.detail) openCommunityPlan(preview.detail);
             else void fetchCommunityPlan(preview.summary.id, authToken).then(({ plan }) => openCommunityPlan(plan));
           }}
+          onToast={showToast}
         />
       )}
 
