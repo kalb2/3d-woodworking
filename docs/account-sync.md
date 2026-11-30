@@ -124,4 +124,5 @@ Worker secrets (`npx wrangler secret put …`): `APPLE_TEAM_ID` (ZNKG8BKXAT), `A
 
 - StoreKit / IAP products (Pro is decided as Apple IAP; see `docs/monetization.md`)
 - Stripe or a web checkout
-- Remote community (shares stay on the device)
+
+Public Community plans are documented in `docs/community.md`.

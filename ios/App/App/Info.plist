@@ -30,6 +30,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>The Workbench uses the camera and LiDAR to scan your walls for measurements.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>The Workbench lets you add photos of your finished builds to Community plans you publish.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

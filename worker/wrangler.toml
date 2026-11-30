@@ -11,6 +11,12 @@ enabled = true
 enabled = true
 
 # Live D1 database in Kaleb's Cloudflare account. Schema is already applied remotely.
+# Public Community images (plan previews and build photos). Create once:
+#   npx wrangler r2 bucket create workbench-community --config worker/wrangler.toml
+[[r2_buckets]]
+binding = "COMMUNITY_MEDIA"
+bucket_name = "workbench-community"
+
 [[d1_databases]]
 binding = "DB"
 database_name = "workbench"

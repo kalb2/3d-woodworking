@@ -10,10 +10,8 @@ const DEVICE_SHARES_KEY = 'workbench_local_shares_v1';
  * - System share sheet via navigator.share when the WebView provides it (iOS does)
  * - "Publish on this device" writes a snapshot into localStorage for the Community tab
  *
- * Stubbed (no backend in this build):
- * - Public https links and accounts
- * - A remote community feed
- * - Cross-device sync of published items
+ * Community publishing uses the cloud Worker (`/api/v1/community/*`) when Profile
+ * sync is configured. This module still handles offline copy/export payloads.
  */
 export interface DeviceShare {
   id: string;
