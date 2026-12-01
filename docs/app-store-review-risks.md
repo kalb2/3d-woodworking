@@ -34,7 +34,7 @@ The Worker was not deployed.
 | Corrupt on-device file | fixed | If the saved project JSON cannot be read, a copy is kept under `ipad_3d_furniture_projects_corrupt` before any later save replaces the main key. |
 | Offline | ok | Projects stay on device. A failed sync is marked offline and does not wipe local work. With no Worker URL, Profile says projects stay on this device. |
 | Sentry PII | fixed | `sendDefaultPii` is false. Trace sample rate is 0.1. JS reports are name and message only, iOS only, and include no account or project body. |
-| Sentry dSYM upload | needs-owner | Release already builds dSYMs. The Xcode target still has no upload phase. Steps are in `docs/app-store-readiness.md`. |
+| Sentry dSYM upload | fixed | `Sentry-Dynamic` SPM product, Release upload script, and `docs/sentry.md`. Set `SENTRY_AUTH_TOKEN` when archiving to upload; token stays out of the repo. |
 | App Store Connect metadata and screenshots | needs-owner | Record, privacy answers, review notes (username account, Apple optional, no other social login), export compliance, and current screenshots. See `docs/app-store-readiness.md`. |
 
 ## Worker

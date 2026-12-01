@@ -51,18 +51,13 @@ Not in this app: location, contacts, advertising identifier, or a tracking promp
 
 ## Sentry dSYM
 
-Release is `DEBUG_INFORMATION_FORMAT = dwarf-with-dsym`. Debug is `dwarf` only, so a Debug install will not produce a dSYM.
+See **`docs/sentry.md`** (SPM product `Sentry-Dynamic`, Release `dwarf-with-dsym`, upload build phase).
 
-- [ ] Archive a Release build
-- [ ] Upload that archive’s dSYM to the Sentry project used by `AppDelegate.swift`. The Xcode target links Sentry and does not run an upload build phase yet. From the archive:
-
-  ```sh
-  # Org slug and project slug are the ones in Sentry for DSN project 4512189597024256.
-  sentry-cli debug-files upload --org <org-slug> --project <project-slug> \
-    path/to/The\ Workbench.app.dSYM
-  ```
-
-- [ ] Confirm a test crash from TestFlight symbolicates
+- [ ] `npm install` at repo root (`@sentry/cli`)
+- [ ] Archive Release with `SENTRY_AUTH_TOKEN` set (upload phase is optional if the token is absent)
+- [ ] Run `dwarfdump --uuid` on the archive app, `Sentry.framework`, and matching dSYMs before export
+- [ ] Export to TestFlight without “missing dSYM for Sentry.framework”
+- [ ] Confirm a test crash from TestFlight symbolicates in Sentry (`k24-0o` / `the-workbench`)
 
 ## Worker URL
 
