@@ -1,10 +1,16 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Cloud, LogOut, RefreshCw, User } from 'lucide-react';
+import { Cloud, LogOut, RefreshCw, Sparkles, User } from 'lucide-react';
+import { Capacitor } from '@capacitor/core';
 import { SYNC_SERVER_UNCONFIGURED } from '../../sync/client';
 import { appleSignInUnavailableReason } from '../../sync/appleSignIn';
 import { useAccountStore } from '../../state/useAccountStore';
 import { useAppStore } from '../../state/useAppStore';
 import type { Account } from '../../sync/types';
+import { MANAGE_SUBSCRIPTIONS_URL, openExternal } from '../../config/links';
+import { isPlusActive, plusFromAccount } from '../../plus/entitlements';
+import { openManageSubscriptions } from '../../plus/iap';
+import { usePlusStore, workbenchPlusActive } from '../../plus/usePlusStore';
+import { usePaywallStore } from '../../plus/usePaywallStore';
 
 function formatSynced(at: number | null) {
   if (!at) return 'Not synced yet';
@@ -81,6 +87,11 @@ export const ProfilePanel: React.FC = () => {
   const [password, setPassword] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
   const appleHint = appleSignInUnavailableReason();
+
+  const plusLocal = usePlusStore((s) => s.local);
+  const restoring = usePlusStore((s) => s.restoring);
+  const restorePlus = usePlusStore((s) => s.restore);
+  const plusActive = workbenchPlusActive();
 
   const busy = syncStatus === 'syncing';
   const formLocked = busy || !serverConfigured;
@@ -241,6 +252,53 @@ export const ProfilePanel: React.FC = () => {
                 </div>
               </div>
             )}
+
+            <section className="profile-plus" data-testid="profile-plus">
+              <div className="profile-plus-head">
+                <Sparkles size={18} />
+                <div>
+                  <strong>Workbench Plus</strong>
+                  <p>{plusActive ? 'Active on this device' : 'Unlimited projects, cloud sync, exports, full Describe it'}</p>
+                </div>
+              </div>
+              <div className="profile-actions">
+                {!plusActive && (
+                  <button
+                    type="button"
+                    className="glass-button active"
+                    data-testid="profile-upgrade-plus"
+                    onClick={() => usePaywallStore.getState().show('upgrade')}
+                  >
+                    <span>View Plus plans</span>
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="glass-button"
+                  data-testid="profile-restore-purchases"
+                  disabled={busy || restoring}
+                  onClick={() => { void restorePlus(); }}
+                >
+                  <span>{restoring ? 'Restoring…' : 'Restore Purchases'}</span>
+                </button>
+                {plusActive && !isPlusActive(plusFromAccount(account), Date.now()) && isPlusActive(plusLocal) && (
+                  <p className="profile-note">Subscription is active on this device. Sign in and sync to use cloud backup.</p>
+                )}
+                {(plusActive || account.plusExpiresAt) && (
+                  <button
+                    type="button"
+                    className="glass-button"
+                    data-testid="profile-manage-subscription"
+                    onClick={() => {
+                      if (Capacitor.isNativePlatform()) void openManageSubscriptions();
+                      else openExternal(MANAGE_SUBSCRIPTIONS_URL);
+                    }}
+                  >
+                    <span>Manage Subscription</span>
+                  </button>
+                )}
+              </div>
+            </section>
 
             <div className="profile-actions">
               {migration !== 'needed' && (

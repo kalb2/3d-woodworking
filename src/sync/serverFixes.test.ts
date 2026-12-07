@@ -51,6 +51,7 @@ describe('sessions expire', () => {
     await db.createAccount(account);
     await db.createSession('old', 'a1', Date.now() - SESSION_TTL_MS - 1000);
     await db.createSession('new', 'a1', Date.now());
+    await db.setPlusEntitlement('a1', true, null);
     const identity: IdentityResolver = { resolve: async () => ({ error: 'unused', status: 400 }) };
     const get = (token: string) => handleSyncRequest(new Request('https://w.example/api/v1/projects', { headers: { authorization: `Bearer ${token}` } }), { db, identity, config: appConfig });
     expect((await get('old')).status).toBe(401);

@@ -1,6 +1,6 @@
 # App Store readiness
 
-Checklist for The Workbench (`com.k24corp.workbench`; the bundle id was `com.antigravity.furniture3d` before the rename). StoreKit is not in this build. Pro stays a later App Store In-App Purchase. See `docs/monetization.md` and `docs/iap-test-plan.md`. Device steps are in `docs/smoke-test.md`.
+Checklist for The Workbench (`com.k24corp.workbench`; the bundle id was `com.antigravity.furniture3d` before the rename). **Workbench Plus** uses StoreKit via `@capgo/native-purchases`. See `docs/app-store-plus.md`, `docs/monetization.md`, and `docs/iap-test-plan.md`. Device steps are in `docs/smoke-test.md`.
 
 ## App identity
 
@@ -73,12 +73,23 @@ No trailing slash. Leave `ALLOW_DEV_AUTH` unset on this Worker. D1 database `wor
 - [ ] The installed build signs up a username against that origin (see `docs/smoke-test.md`)
 - [ ] A build without that variable stays signed out and says projects stay on this device until cloud sync is turned on
 
-## In-App Purchase
+## In-App Purchase (Workbench Plus)
 
-Pro, extra cloud, and paid templates are App Store IAP only. There is no Stripe or web checkout for those digital goods.
+- [x] StoreKit via `@capgo/native-purchases`; product ids documented in `docs/app-store-plus.md`
+- [x] Local `ios/App/App/Products.storekit` for Xcode StoreKit Testing
+- [x] Paywall at value moments (4th project, export, sync, Describe it limit); Restore + Manage Subscription in Profile and •••
+- [x] Paywall includes price/period copy, trial disclosure (yearly), auto-renew text, Terms + Privacy links
+- [ ] Create the three IAP products in App Store Connect (see `docs/app-store-plus.md`)
+- [ ] Assign StoreKit configuration in the Xcode scheme; run `docs/iap-test-plan.md` before TestFlight
+- [ ] Apply D1 migration `0004_plus_entitlement.sql` on deploy (included in PR, not deployed by agent)
 
-- [ ] Do not submit a Pro purchase button in this cut. There is no StoreKit code and no product id yet
-- [ ] When products exist, follow `docs/iap-test-plan.md` before a paywall build goes to TestFlight
+## Account deletion
+
+- [x] Profile → Delete account (Apple re-auth when applicable); Worker `DELETE /me` + Apple revoke path
+
+## Community (Guideline 1.2)
+
+- [x] Report plan / photo; block creator; server word filter on publish; Support URL in app (`src/config/links.ts`)
 
 ## Screenshots
 

@@ -1,56 +1,36 @@
 # IAP test plan
 
-Pro is App Store In-App Purchase. This file is the test plan for when products exist. This cut has no StoreKit code, no product identifiers, and no paywall. Do not add a StoreKit framework or a purchase button to satisfy this plan.
+Workbench Plus is App Store In-App Purchase. Product ids and ASC setup: **`docs/app-store-plus.md`**.
 
-Digital goods (Pro, extra cloud, paid templates) stay inside IAP. There is no website checkout and no Stripe path for them. See `docs/monetization.md`.
+Digital goods (Plus, cloud sync, paid exports) stay inside IAP — no web checkout for the iOS app. See `docs/monetization.md`.
 
-## Before any test
+## Before device testing
 
-- [ ] Products created in App Store Connect for bundle id `com.k24corp.workbench` (subscription or non-consumable, matching the offer you actually sell)
-- [ ] Paid Applications agreement and banking are active on the developer account
-- [ ] A sandbox Apple ID that is not the same Apple ID as the device’s Media & Purchases account
-- [ ] The build under test includes StoreKit and the product ids. Until that build exists, stop here
+- [ ] Products created in App Store Connect for bundle id `com.k24corp.workbench` (see product table in `docs/app-store-plus.md`)
+- [ ] Yearly product has a **7-day free trial** introductory offer; monthly and lifetime do not
+- [ ] Xcode scheme uses `ios/App/App/Products.storekit` for local StoreKit Testing (or Sandbox Apple ID on device)
+- [ ] Production iOS build includes `@capgo/native-purchases` (included after `npm install` + `npm run build:ios`)
 
-Suggested product split, once you name them:
+## Scenarios (Sandbox or StoreKit Testing)
 
-| Product | Unlocks |
-| --- | --- |
-| Pro | The paid feature set you choose (extra cloud quota, paid templates) |
-| Restore | The same entitlements on a new install, no second charge |
+| Scenario | Expect |
+|----------|--------|
+| Purchase monthly | Plus unlocks; cloud sync works; exports work |
+| Purchase yearly with trial | Trial starts; Plus active; disclosure matches paywall |
+| Purchase lifetime | Plus permanent on Apple ID; Manage Subscription still opens Apple settings |
+| Restore | Same entitlements on a new install, no second charge |
+| Lapsed subscription | Plus closes on next StoreKit refresh; projects on device stay editable; 4th project / export / sync show paywall |
+| Free tier | 3 projects, on-screen cut list, 5 Describe it uses, Community with sign-in |
 
-The sync Worker should treat the App Store entitlement as the source of truth. The iOS app should not unlock Pro from a local flag alone.
+The sync Worker treats the account `plus_*` fields as the server-side gate for `GET`/`PUT` `/projects`. The app refreshes from StoreKit and posts `POST /api/v1/plus/entitlement` after purchase or restore.
 
-## Sandbox purchase
+## Manual QA hooks in the app
 
-- [ ] Install the TestFlight or dev build. Sign out of the sandbox account first so the sheet asks
-- [ ] Start the Pro purchase. The system sheet is Apple’s, and the price is the sandbox price
-- [ ] Complete with the sandbox Apple ID. The app shows Pro unlocked
-- [ ] Force-quit and relaunch. Pro is still unlocked
-- [ ] The Worker account for that username reports the same entitlement
-- [ ] Cancel on the sheet. The app stays on the free tier and does not show a crash
-- [ ] Repeat with Ask to Buy pending, then approve it. Pro unlocks after approval
+- Paywall: 4th project, export cut list / PDF, sheet layout toggle, cloud sync, 6th Describe it attempt (after 5 free)
+- Profile + editor **•••**: Restore Purchases, Manage Subscription
+- Paywall footer: Terms of Use, Privacy Policy, auto-renew disclosure
 
-## Restore
+## Not allowed
 
-- [ ] Delete the app and install it again
-- [ ] Sign into the same Workbench username
-- [ ] Tap Restore purchases. Pro returns without a new charge
-- [ ] Restore with a sandbox Apple ID that never bought Pro. The app stays free and explains that nothing was found
-- [ ] Restore while offline. The app keeps the last known entitlement or stays free, and it does not grant Pro because the request failed
-
-## Pro gates
-
-Until a feature is actually gated, skip that row.
-
-- [ ] Signed out: paid templates and extra cloud are unavailable, and the free editor still opens
-- [ ] Signed in, no purchase: the same free limits
-- [ ] After purchase: extra cloud quota and paid templates open for that username
-- [ ] A second device, same username, after restore or sync: the same Pro access
-- [ ] Expired or revoked subscription: Pro closes on the next entitlement check, and projects already on the device remain
-- [ ] Free features (local projects, username sign-in, the editor bottom bar) keep working with no purchase
-
-## What not to test yet
-
-- StoreKit in the current branch
-- A web paywall, Stripe, or a “subscribe on our site” link inside the iOS app
-- Receipt fields invented before the products exist
+- Web paywall, Stripe, or “subscribe on our site” inside the iOS app
+- Deleting local projects when Plus lapses

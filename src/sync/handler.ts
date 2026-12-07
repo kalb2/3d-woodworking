@@ -21,6 +21,8 @@ import type { AiSpec } from '../ai/spec.ts';
 import type { AppleRevokeResult } from './appleRevoke.ts';
 import { handleCommunityRequest, type CommunityHandlerOptions } from './community/handler.ts';
 import type { CommunityStore } from './community/store.ts';
+import { accountHasPlus, PLUS_REQUIRED_CODE, PLUS_REQUIRED_ERROR } from './plus.ts';
+import { PLUS_PRODUCT_IDS, PLUS_PRODUCT_LIFETIME } from '../plus/products.ts';
 
 export interface SyncHandlerOptions {
   db: SyncDatabase;
@@ -113,6 +115,11 @@ async function requireAccount(request: Request, db: SyncDatabase): Promise<Accou
   return account;
 }
 
+function requirePlus(account: Account, now: number): Response | null {
+  if (accountHasPlus(account, now)) return null;
+  return json({ error: PLUS_REQUIRED_ERROR, code: PLUS_REQUIRED_CODE }, 403);
+}
+
 export async function handleSyncRequest(request: Request, options: SyncHandlerOptions): Promise<Response> {
   if (request.method === 'OPTIONS') return json({ ok: true });
   const url = new URL(request.url);
@@ -127,6 +134,11 @@ export async function handleSyncRequest(request: Request, options: SyncHandlerOp
     if (!ai) return json({ error: 'Describe it isn\'t set up on the server yet.', code: 'not_configured' }, 503);
     const token = bearer(request);
     const account = token ? await db.accountForSession(token) : null;
+    const now = (options.now ?? Date.now)();
+    const cloudDescribe = !ai.config.mock && Boolean(ai.config.workersAi || ai.config.apiKey);
+    if (cloudDescribe && ai.requireSignIn && account && !accountHasPlus(account, now)) {
+      return json({ error: 'Workbench Plus is required for cloud Describe it.', code: PLUS_REQUIRED_CODE }, 403);
+    }
     return handleAiDescribe(request, ai.config, {
       accountId: account?.id ?? null,
       requireSignIn: ai.requireSignIn,
@@ -257,6 +269,26 @@ export async function handleSyncRequest(request: Request, options: SyncHandlerOp
     return json({ account });
   }
 
+  if (request.method === 'POST' && path === '/plus/entitlement') {
+    const account = await requireAccount(request, db);
+    if (account instanceof Response) return account;
+    let body: { productId?: string; lifetime?: boolean; expiresAt?: number | null };
+    try {
+      body = await request.json() as { productId?: string; lifetime?: boolean; expiresAt?: number | null };
+    } catch {
+      return json({ error: 'Expected JSON.' }, 400);
+    }
+    const productId = body.productId ?? '';
+    if (!PLUS_PRODUCT_IDS.includes(productId as (typeof PLUS_PRODUCT_IDS)[number])) {
+      return json({ error: 'Unknown product.' }, 400);
+    }
+    const lifetime = productId === PLUS_PRODUCT_LIFETIME || Boolean(body.lifetime);
+    const expiresAt = lifetime ? null : (typeof body.expiresAt === 'number' ? body.expiresAt : null);
+    const updated = await db.setPlusEntitlement(account.id, lifetime, expiresAt);
+    if (!updated) return json({ error: 'Account not found.' }, 404);
+    return json({ account: updated });
+  }
+
   if (request.method === 'DELETE' && path === '/me') {
     const account = await requireAccount(request, db);
     if (account instanceof Response) return account;
@@ -292,12 +324,18 @@ export async function handleSyncRequest(request: Request, options: SyncHandlerOp
   if (request.method === 'GET' && path === '/projects') {
     const account = await requireAccount(request, db);
     if (account instanceof Response) return account;
+    const now = (options.now ?? Date.now)();
+    const blocked = requirePlus(account, now);
+    if (blocked) return blocked;
     return json({ records: await db.listRecords(account.id) });
   }
 
   if (request.method === 'PUT' && path === '/projects') {
     const account = await requireAccount(request, db);
     if (account instanceof Response) return account;
+    const now = (options.now ?? Date.now)();
+    const blocked = requirePlus(account, now);
+    if (blocked) return blocked;
     const raw = await request.text();
     if (raw.length > SYNC_PAYLOAD_MAX_CHARS) return json({ error: 'Sync payload is too large.' }, 413);
     let body: { records?: unknown };

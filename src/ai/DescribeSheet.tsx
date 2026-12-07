@@ -8,6 +8,10 @@ import { AiRequestError } from './client';
 import { AI_SOURCE_LABEL, describeSpec, type AiSource } from './route';
 import { MAX_PROMPT } from './spec';
 import { useDescribeFlow } from './useDescribeFlow';
+import { canUseDescribeFreeTier } from '../plus/entitlements';
+import { readDescribeUses, recordDescribeUse } from '../plus/describeUsage';
+import { usePaywallStore } from '../plus/usePaywallStore';
+import { workbenchPlusActive } from '../plus/usePlusStore';
 
 const primary: React.CSSProperties = { padding: '10px 12px', borderRadius: 10, border: 'none', background: '#e09f3e', color: '#fff', fontWeight: 700, fontSize: 14 };
 const secondary: React.CSSProperties = { ...primary, background: 'rgba(148,163,184,0.2)', color: 'inherit', fontWeight: 600 };
@@ -52,6 +56,11 @@ export const DescribeSheet: React.FC = () => {
   const generate = async () => {
     const prompt = text.trim();
     if (busy || !prompt) return;
+    const plus = workbenchPlusActive();
+    if (!canUseDescribeFreeTier(readDescribeUses(), plus)) {
+      usePaywallStore.getState().show('describe_limit');
+      return;
+    }
     const mine = ++ticket.current;
     setBusy(true);
     setError(null);
@@ -63,6 +72,7 @@ export const DescribeSheet: React.FC = () => {
       if (!placed) throw new AiRequestError('bad_json', 'Nothing buildable came back. Try describing it differently.');
       const g = useProjectStore.getState().projects.find((p) => p.id === useProjectStore.getState().activeProjectId)?.objects.find((o) => o.id === placed.groupId);
       if (g) useBuiltInFlow.getState().requestFocus(g.position, Math.hypot(g.dimensions.length, g.dimensions.height, g.dimensions.width) / 2);
+      if (!plus) recordDescribeUse();
       setResult({ groupId: placed.groupId, name: g?.name ?? spec.name, notes: placed.notes, changed: Boolean(target), source });
       setText('');
     } catch (e) {

@@ -1,13 +1,17 @@
 # Monetization
 
-Kaleb chose **App Store In-App Purchase** for Pro.
+## Workbench Plus (Apple IAP)
 
-Digital goods — Pro, extra cloud storage, and paid templates or packs — are sold with Apple IAP. This app does not use a website checkout, Stripe, or any other external pay flow for those digital goods.
+**Free:** full editor, up to 3 projects, Community browse/share (sign-in), LiDAR room scan, cut list on screen, 5 on-device **Describe it** uses.
 
-Physical goods or a separate website-led purchase are not the Pro path. They stay out of this product until there is a real physical or website offer to design.
+**Plus (Apple IAP):** unlimited projects, cloud sync/backup, cut-list export / build plans / sheet layouts, unlimited Describe it (cloud AI when enabled in a future build).
 
-## This cut
+Prices (USD list): monthly $4.99, yearly $39.99 (7-day trial on yearly), lifetime $79.99. Product identifiers and ASC steps: **`docs/app-store-plus.md`**.
 
-StoreKit, product identifiers, entitlements, and a pay button are **not** implemented. Sign in with Apple, the profile, and project sync do not check a subscription. Everyone who can sign in can sync projects in this build.
+Implementation: `@capgo/native-purchases` (StoreKit 2), entitlement logic in `src/plus/`, paywall in `src/components/plus/PaywallSheet.tsx`. Server gate: `worker/migrations/0004_plus_entitlement.sql` + sync handler (deploy separately).
 
-When IAP lands later, it should gate Pro features (extra cloud, paid templates) on a StoreKit entitlement verified on the sync Worker. It should not add a web paywall for the iOS app.
+There is no website checkout or Stripe for digital goods on iOS.
+
+## Community creators (later)
+
+Phase 2 may add paid featured creator plans via Apple IAP price tiers. Schema already has nullable `price_tier`, `featured`, and `visibility`.

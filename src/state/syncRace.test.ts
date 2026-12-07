@@ -25,12 +25,14 @@ vi.mock('../sync/client.ts', async (orig) => ({
 
 const { useProjectStore } = await import('./useProjectStore');
 const { useAccountStore } = await import('./useAccountStore');
+const { grantPlusForTests } = await import('../plus/usePlusStore');
 const { keepInFlightEdits } = await import('../sync/merge');
 const s = () => useProjectStore.getState();
 const proj = () => s().projects.find((p) => p.id === s().activeProjectId)!;
 
 describe('sync never reverts an edit made while a push is in flight', () => {
   it('first move after launch survives the sync response', async () => {
+    grantPlusForTests(true);
     s().createProject('Race', 'in');
     s().addObject('cube');
     const id = proj().objects[proj().objects.length - 1].id;
@@ -53,6 +55,7 @@ describe('sync never reverts an edit made while a push is in flight', () => {
   });
 
   it('an unchanged sync echo keeps history and selection', async () => {
+    grantPlusForTests(true);
     s().createProject('Echo', 'in');
     s().addObject('cube');
     const sel = s().selectedObjectId;

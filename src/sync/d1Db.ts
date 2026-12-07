@@ -20,6 +20,8 @@ interface AccountRow {
   display_name: string;
   provider: Account['provider'];
   created_at: number;
+  plus_lifetime?: number | null;
+  plus_expires_at?: number | null;
 }
 
 interface RecordRow {
@@ -38,8 +40,12 @@ function accountFromRow(row: AccountRow): Account {
     displayName: row.display_name,
     provider: row.provider,
     createdAt: row.created_at,
+    plusLifetime: Boolean(row.plus_lifetime),
+    plusExpiresAt: row.plus_expires_at ?? null,
   };
 }
+
+const ACCOUNT_COLUMNS = 'id, apple_sub, email, username, display_name, provider, created_at, plus_lifetime, plus_expires_at';
 
 export class D1SyncDb implements SyncDatabase {
   private readonly db: D1Like;
@@ -50,14 +56,14 @@ export class D1SyncDb implements SyncDatabase {
 
   async findAccountBySub(appleSub: string): Promise<Account | null> {
     const row = await this.db.prepare(
-      'SELECT id, apple_sub, email, username, display_name, provider, created_at FROM accounts WHERE apple_sub = ?',
+      `SELECT ${ACCOUNT_COLUMNS} FROM accounts WHERE apple_sub = ?`,
     ).bind(appleSub).first<AccountRow>();
     return row ? accountFromRow(row) : null;
   }
 
   async findAccountByUsername(username: string): Promise<Account | null> {
     const row = await this.db.prepare(
-      'SELECT id, apple_sub, email, username, display_name, provider, created_at FROM accounts WHERE username = ?',
+      `SELECT ${ACCOUNT_COLUMNS} FROM accounts WHERE username = ?`,
     ).bind(username).first<AccountRow>();
     return row ? accountFromRow(row) : null;
   }
@@ -85,6 +91,16 @@ export class D1SyncDb implements SyncDatabase {
     ).run();
   }
 
+  async setPlusEntitlement(accountId: string, lifetime: boolean, expiresAt: number | null): Promise<Account | null> {
+    await this.db.prepare(
+      'UPDATE accounts SET plus_lifetime = ?, plus_expires_at = ? WHERE id = ?',
+    ).bind(lifetime ? 1 : 0, expiresAt, accountId).run();
+    const row = await this.db.prepare(
+      `SELECT ${ACCOUNT_COLUMNS} FROM accounts WHERE id = ?`,
+    ).bind(accountId).first<AccountRow>();
+    return row ? accountFromRow(row) : null;
+  }
+
   async deleteAccount(accountId: string): Promise<void> {
     await this.db.prepare('DELETE FROM project_records WHERE account_id = ?').bind(accountId).run();
     await this.db.prepare('DELETE FROM accounts WHERE id = ?').bind(accountId).run();
@@ -98,7 +114,8 @@ export class D1SyncDb implements SyncDatabase {
 
   async accountForSession(token: string, now = Date.now()): Promise<Account | null> {
     const row = await this.db.prepare(
-      `SELECT a.id, a.apple_sub, a.email, a.username, a.display_name, a.provider, a.created_at
+      `SELECT a.id, a.apple_sub, a.email, a.username, a.display_name, a.provider, a.created_at,
+              a.plus_lifetime, a.plus_expires_at
        FROM sessions s JOIN accounts a ON a.id = s.account_id WHERE s.token = ? AND s.created_at > ?`,
     ).bind(token, now - SESSION_TTL_MS).first<AccountRow>();
     return row ? accountFromRow(row) : null;

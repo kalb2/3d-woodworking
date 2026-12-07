@@ -12,6 +12,10 @@ export interface Account {
   displayName: string;
   provider: AccountProvider;
   createdAt: number;
+  /** Lifetime Workbench Plus (non-consumable). */
+  plusLifetime?: boolean;
+  /** Active subscription expiry (ms epoch), when not lifetime. */
+  plusExpiresAt?: number | null;
 }
 
 /** One project row in the sync log. A tombstone has deletedAt and no project. */
@@ -63,6 +67,7 @@ export interface SyncDatabase {
   findAccountByUsername(username: string): Promise<Account | null>;
   passwordHashFor(accountId: string): Promise<string | null>;
   createAccount(account: Account, passwordHash?: string | null): Promise<void>;
+  setPlusEntitlement(accountId: string, lifetime: boolean, expiresAt: number | null): Promise<Account | null>;
   deleteAccount(accountId: string): Promise<void>;
   createSession(token: string, accountId: string, createdAt: number): Promise<void>;
   /** The session's account, or null when the token is unknown or older than SESSION_TTL_MS. */

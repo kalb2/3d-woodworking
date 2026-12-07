@@ -12,7 +12,11 @@
 export const SITE_BASE_URL = 'https://workbench-site-two.vercel.app';
 
 export const PRIVACY_POLICY_URL = `${SITE_BASE_URL}/privacy`;
+export const TERMS_OF_USE_URL = `${SITE_BASE_URL}/terms`;
 export const SUPPORT_URL = `${SITE_BASE_URL}/support`;
+
+/** Apple subscription management (also opened via StoreKit manageSubscriptions on iOS). */
+export const MANAGE_SUBSCRIPTIONS_URL = 'https://apps.apple.com/account/subscriptions';
 
 /**
  * Open a link outside the app. In the iOS app, Capacitor hands a new-window

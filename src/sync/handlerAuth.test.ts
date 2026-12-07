@@ -253,7 +253,8 @@ describe('sync payload size', () => {
   it('accepts a body at the limit and refuses one character over', async () => {
     const db = new MemorySyncDb();
     const created = await signup(db, 'syncer');
-    const { token } = await created.json() as { token: string };
+    const { token, account } = await created.json() as { token: string; account: { id: string } };
+    await db.setPlusEntitlement(account.id, true, null);
     const record = { id: 'p1', updatedAt: 1, project: { id: 'p1', name: 'Desk', objects: [] } };
     const valid = JSON.stringify({ records: [record] });
     expect(valid.length).toBeLessThan(SYNC_PAYLOAD_MAX_CHARS);
