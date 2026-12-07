@@ -5,6 +5,7 @@ import { roomFromScan } from '../../generators/roomScan';
 import { useProjectStore } from '../../state/useProjectStore';
 import { UNIT_CHOICES } from '../../utils/units';
 import type { LengthUnit } from '../../types/furniture';
+import { requireProjectSlot, withProjectSlot } from '../../plus/projectGate';
 
 interface NewProjectSheetProps {
   open: boolean;
@@ -32,6 +33,7 @@ export const NewProjectSheet: React.FC<NewProjectSheetProps> = ({ open, onClose,
 
   const scanRoom = async () => {
     if (scanning) return;
+    if (!requireProjectSlot()) return;
     setScanError(null);
     setScanning(true);
     try {
@@ -53,12 +55,14 @@ export const NewProjectSheet: React.FC<NewProjectSheetProps> = ({ open, onClose,
   };
 
   const submit = () => {
+    withProjectSlot(() => {
     const title = name.trim() || `Project ${projects.length + 1}`;
     createProject(title, unit);
     setName('');
     setUnit('in');
     onCreated?.();
     onClose();
+    });
   };
 
   return (

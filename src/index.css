@@ -3493,3 +3493,17 @@ html, body, #root {
 
 /* ••• menu: quiet, non-interactive version line under About. */
 .menu-version { margin: 4px 0 0; padding: 6px 12px 2px; font-size: 12px; color: #64748b; user-select: text; }
+
+.profile-plus { display: flex; flex-direction: column; gap: 10px; padding: 14px 0; border-top: 1px solid rgba(148,163,184,0.25); border-bottom: 1px solid rgba(148,163,184,0.25); }
+.profile-plus-head { display: flex; gap: 10px; align-items: flex-start; color: #0f172a; }
+.profile-plus-head p { margin: 4px 0 0; font-size: 13px; color: #64748b; line-height: 1.4; font-weight: 400; }
+
+.paywall-card { max-width: 440px; gap: 14px !important; }
+.paywall-benefits { margin: 0; padding-left: 18px; font-size: 14px; color: #334155; line-height: 1.5; }
+.paywall-plans { display: flex; flex-direction: column; gap: 8px; }
+.paywall-plan { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 56px; padding: 12px 14px !important; }
+.paywall-plan-title { font-weight: 700; font-size: 15px; }
+.paywall-plan-price { font-size: 14px; color: #0f172a; }
+.paywall-plan-note { font-size: 12px; color: #64748b; line-height: 1.35; font-weight: 400; }
+.paywall-legal { margin: 0; font-size: 11px; line-height: 1.45; color: #64748b; }
+.paywall-links { display: flex; gap: 16px; justify-content: center; }

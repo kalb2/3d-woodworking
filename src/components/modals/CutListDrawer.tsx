@@ -10,6 +10,9 @@ import { CostSection } from '../../cost/CostSection';
 import { PriceSheet } from '../../cost/PriceSheet';
 import { projectCost, resolvePrices } from '../../cost/cost';
 import { usePriceStore } from '../../cost/usePriceStore';
+import { canExportCutList, canViewSheetLayout } from '../../plus/entitlements';
+import { usePaywallStore } from '../../plus/usePaywallStore';
+import { workbenchPlusActive } from '../../plus/usePlusStore';
 
 interface CutListDrawerProps {
   isOpen: boolean;
@@ -46,7 +49,13 @@ const PartRow: React.FC<{ item: CutListItem; unit: FurnitureProject['unit'] }> =
 /** Sticks to buy ('3 × 2×4 at 8 ft'), with which cuts come from each stick on request. */
 const BuyList: React.FC<{ buys: StickBuy[]; unit: FurnitureProject['unit'] }> = ({ buys, unit }) => {
   const [showLayout, setShowLayout] = React.useState(false);
-  const tapLayout = useReliableTap(() => setShowLayout((v) => !v));
+  const tapLayout = useReliableTap(() => {
+    if (!showLayout && !canViewSheetLayout(workbenchPlusActive())) {
+      usePaywallStore.getState().show('cut_list_export');
+      return;
+    }
+    setShowLayout((v) => !v);
+  });
   const len = (n: number) => formatSmallLen(n, unit).replace(/ /g, '\u00a0');
   const oversize = buys.filter((b) => b.oversize.length);
   return (
@@ -177,7 +186,13 @@ const SheetDiagram: React.FC<{ layout: SheetLayout; unit: FurnitureProject['unit
 /** Sheets to buy per material and thickness, with each sheet's diagram on request. */
 const SheetList: React.FC<{ sections: Array<CutListSection & { sheets: SheetNest }>; unit: FurnitureProject['unit'] }> = ({ sections, unit }) => {
   const [show, setShow] = React.useState(false);
-  const tap = useReliableTap(() => setShow((v) => !v));
+  const tap = useReliableTap(() => {
+    if (!show && !canViewSheetLayout(workbenchPlusActive())) {
+      usePaywallStore.getState().show('cut_list_export');
+      return;
+    }
+    setShow((v) => !v);
+  });
   const len = (n: number) => formatSmallLen(n, unit).replace(/ /g, '\u00a0');
   const any = sections.some((s) => s.sheets.sheets);
   return (
@@ -226,7 +241,13 @@ const SheetList: React.FC<{ sections: Array<CutListSection & { sheets: SheetNest
 export const CutListDrawer: React.FC<CutListDrawerProps> = ({ isOpen, onClose }) => {
   const { projects, activeProjectId } = useProjectStore();
   const currentProject = projects.find(p => p.id === activeProjectId);
-  const tapExport = useReliableTap(() => { if (currentProject) exportCutListCSV(currentProject); });
+  const tapExport = useReliableTap(() => {
+    if (!canExportCutList(workbenchPlusActive())) {
+      usePaywallStore.getState().show('cut_list_export');
+      return;
+    }
+    if (currentProject) exportCutListCSV(currentProject);
+  });
   const tapClose = useReliableTap(onClose);
   const devicePrices = usePriceStore((s) => s.device);
   const [editingPrices, setEditingPrices] = React.useState(false);

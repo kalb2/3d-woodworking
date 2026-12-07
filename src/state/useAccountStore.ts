@@ -30,6 +30,9 @@ import type { Account, AuthConfig, AuthResponse, SyncPushResponse, SyncRecord } 
 import type { FurnitureProject } from '../types/furniture.ts';
 import { useAppStore } from './useAppStore.ts';
 import { setProjectPersistListener, useProjectStore } from './useProjectStore.ts';
+import { canUseCloudSync } from '../plus/entitlements.ts';
+import { applyServerPlus, workbenchPlusActive } from '../plus/usePlusStore.ts';
+import { usePaywallStore } from '../plus/usePaywallStore.ts';
 
 const MIGRATION_PREFIX = 'workbench_migration_v1:';
 const TOMBSTONE_KEY = 'workbench_tombstones_v1';
@@ -249,7 +252,7 @@ function scheduleSync() {
   syncTimer = window.setTimeout(() => {
     syncTimer = null;
     const state = useAccountStore.getState();
-    if (state.status === 'signed-in' && state.migration === 'done' && state.token) {
+    if (state.status === 'signed-in' && state.migration === 'done' && state.token && workbenchPlusActive()) {
       void state.syncNow();
     }
   }, 700);
@@ -318,6 +321,7 @@ export const useAccountStore = create<AccountState>((set, get) => ({
     try {
       const { account } = await fetchMe(stored.token);
       if (epoch !== sessionEpoch) return;
+      applyServerPlus(account);
       writeStoredSession({ token: stored.token, account });
       const migration = readMigration(account.id) ?? 'needed';
       set({
@@ -327,7 +331,7 @@ export const useAccountStore = create<AccountState>((set, get) => ({
         migration,
         syncStatus: get().syncStatus === 'offline' ? 'offline' : 'idle',
       });
-      if (migration === 'done') void get().syncNow();
+      if (migration === 'done' && workbenchPlusActive()) void get().syncNow();
     } catch (error) {
       if (epoch !== sessionEpoch) return;
       if (isUnauthorized(error)) {
@@ -496,6 +500,10 @@ export const useAccountStore = create<AccountState>((set, get) => ({
   syncNow: async () => {
     const { token, account } = get();
     if (!token || !account) return;
+    if (!canUseCloudSync(workbenchPlusActive())) {
+      usePaywallStore.getState().show('cloud_sync');
+      return;
+    }
     set({ syncStatus: 'syncing', lastError: null });
     try {
       const tooLarge = await pushLocal(token, account.id);
@@ -543,6 +551,7 @@ async function applySession(
     throw new Error(typeof auth?.error === 'string' && auth.error ? auth.error : SIGN_IN_INCOMPLETE);
   }
   const account = auth.account;
+  applyServerPlus(account);
   writeStoredSession({ token: auth.token, account });
   noteAccountOnDevice(account.id);
   const migration = readMigration(account.id) ?? 'needed';
@@ -556,7 +565,7 @@ async function applySession(
     notice: null,
     serverConfigured: true,
   });
-  if (migration === 'done') await get().syncNow();
+  if (migration === 'done' && workbenchPlusActive()) await get().syncNow();
 }
 
 async function finishSignIn(
@@ -601,6 +610,6 @@ if (typeof document !== 'undefined') {
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState !== 'visible') return;
     const state = useAccountStore.getState();
-    if (state.status === 'signed-in' && state.migration === 'done') void state.syncNow();
+    if (state.status === 'signed-in' && state.migration === 'done' && workbenchPlusActive()) void state.syncNow();
   });
 }

@@ -1,14 +1,15 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 import type { FurnitureObject } from '../../types/furniture';
 import { PRESET_WOOD_MATERIALS } from '../../utils/woodTextureGenerator';
 
-afterEach(cleanup);
-
 const { useProjectStore } = await import('../../state/useProjectStore');
 const { CutListDrawer } = await import('./CutListDrawer');
+const { grantPlusForTests } = await import('../../plus/usePlusStore');
 const s = () => useProjectStore.getState();
+
+afterEach(() => { cleanup(); grantPlusForTests(false); });
 
 function seed(unit: 'in' | 'mm', patches: Partial<FurnitureObject>[]) {
   act(() => s().createProject('Cut list', unit));
@@ -53,6 +54,7 @@ describe('CutListDrawer', () => {
 });
 
 describe('CutListDrawer buy list', () => {
+  beforeEach(() => grantPlusForTests(true));
   const pine = () => ({ ...PRESET_WOOD_MATERIALS.pine });
   it('says how many sticks to buy and shows the cut layout on request', () => {
     seed('in', [
@@ -85,6 +87,7 @@ describe('CutListDrawer buy list', () => {
 });
 
 describe('CutListDrawer sheet layout', () => {
+  beforeEach(() => grantPlusForTests(true));
   const ply = () => ({ ...PRESET_WOOD_MATERIALS.plywood });
   it('lists sheets to buy and draws each sheet on request', () => {
     seed('in', [

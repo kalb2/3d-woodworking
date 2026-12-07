@@ -29,6 +29,8 @@ import { syncServerConfigured } from './sync/client';
 import { captureProjectThumbnail } from './utils/projectThumbnail';
 import { JoinSheet } from './joinery/JoinSheet';
 import { DescribeSheet } from './ai/DescribeSheet';
+import { PaywallSheet } from './components/plus/PaywallSheet';
+import { usePlusStore } from './plus/usePlusStore';
 
 export const App: React.FC = () => {
   useUndoShortcuts();
@@ -70,6 +72,7 @@ export const App: React.FC = () => {
     loadProjects();
     loadPreferences();
     void loadSession();
+    void usePlusStore.getState().init();
   }, [loadProjects, loadPreferences, loadSession]);
 
   // Debug builds launched with WB_AI_SELFTEST=1 run one on-device Describe it check (logs only).
@@ -190,6 +193,7 @@ export const App: React.FC = () => {
         syncAvailable={serverConfigured || syncServerConfigured()}
         authToken={authToken}
       />
+      <PaywallSheet />
     </div>
   );
 };

@@ -6,7 +6,9 @@ CREATE TABLE IF NOT EXISTS accounts (
   password_hash TEXT,
   display_name TEXT NOT NULL,
   provider TEXT NOT NULL,
-  created_at INTEGER NOT NULL
+  created_at INTEGER NOT NULL,
+  plus_lifetime INTEGER NOT NULL DEFAULT 0,
+  plus_expires_at INTEGER
 );
 
 -- Empty usernames (Apple-only accounts) are allowed more than once.

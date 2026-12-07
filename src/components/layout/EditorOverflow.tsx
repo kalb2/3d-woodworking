@@ -1,6 +1,9 @@
 import React, { useState } from 'react';
 import { Archive, Box, Camera, FileCode, FileSpreadsheet, FileText, Layers, LayoutTemplate, LifeBuoy, Share2, ShieldCheck, Copy } from 'lucide-react';
-import { PRIVACY_POLICY_URL, SUPPORT_URL, openExternal } from '../../config/links';
+import { Capacitor } from '@capacitor/core';
+import { MANAGE_SUBSCRIPTIONS_URL, PRIVACY_POLICY_URL, SUPPORT_URL, TERMS_OF_USE_URL, openExternal } from '../../config/links';
+import { openManageSubscriptions } from '../../plus/iap';
+import { usePlusStore } from '../../plus/usePlusStore';
 import { useAppStore } from '../../state/useAppStore';
 import { useProjectStore } from '../../state/useProjectStore';
 import { copyProjectToClipboard, exportCutListCSV, exportProjectJSON } from '../../utils/exportUtils';
@@ -8,6 +11,9 @@ import { useReliableTap } from '../../utils/reliableTap';
 import { backUpProjects } from '../../utils/projectFile';
 import { saveFile, saveMessage, type SaveResult } from '../../native/fileExport';
 import { MODEL_EXPORT_ENABLED } from '../../config/features';
+import { canExportCutList } from '../../plus/entitlements';
+import { usePaywallStore } from '../../plus/usePaywallStore';
+import { workbenchPlusActive } from '../../plus/usePlusStore';
 import { designParts, exportDesignFile, type ModelFormat } from '../../utils/modelExport';
 
 interface EditorOverflowListProps {
@@ -39,9 +45,19 @@ export const EditorOverflowList: React.FC<EditorOverflowListProps> = ({ onOpenCu
   const { activeProjectId, projects } = useProjectStore();
   const currentProject = projects.find((project) => project.id === activeProjectId);
   const [copied, setCopied] = useState(false);
+  const restorePlus = usePlusStore((s) => s.restore);
+  const restoring = usePlusStore((s) => s.restoring);
 
   /** The share sheet is the feedback on iOS; only say something when saving failed. */
   const report = (result: SaveResult) => { if (result === 'failed') window.alert(saveMessage(result, '')); };
+  const requireExport = (action: () => void) => {
+    if (!canExportCutList(workbenchPlusActive())) {
+      onClose();
+      usePaywallStore.getState().show('cut_list_export');
+      return;
+    }
+    action();
+  };
   const snapshot = () => {
     const canvas = document.querySelector('canvas');
     if (canvas) {
@@ -94,8 +110,10 @@ export const EditorOverflowList: React.FC<EditorOverflowListProps> = ({ onOpenCu
       <h3 className="menu-kicker">Export &amp; share</h3>
       <MenuRow icon={<Layers size={18} />} label="Cut list" testId="menu-cut-list" onTap={() => { onClose(); onOpenCutList(); }} />
       <MenuRow icon={<Share2 size={18} />} label="Share project" testId="menu-share" onTap={() => { onClose(); onShareProject(); }} />
-      <MenuRow icon={<FileSpreadsheet size={18} />} label="Export cut list (CSV)" testId="menu-export-csv" onTap={() => { if (currentProject) exportCutListCSV(currentProject); onClose(); }} />
-      <MenuRow icon={<FileText size={18} />} label="Build plans (PDF)" testId="menu-export-plans" onTap={exportPlans} />
+      <MenuRow icon={<FileSpreadsheet size={18} />} label="Export cut list (CSV)" testId="menu-export-csv"
+        onTap={() => requireExport(() => { if (currentProject) exportCutListCSV(currentProject); onClose(); })} />
+      <MenuRow icon={<FileText size={18} />} label="Build plans (PDF)" testId="menu-export-plans"
+        onTap={() => requireExport(exportPlans)} />
       <MenuRow icon={<Camera size={18} />} label="Snapshot image" testId="menu-export-png" onTap={snapshot} />
       <MenuRow icon={<FileCode size={18} />} label="Export project file" testId="menu-export-json" onTap={exportFile} />
       {MODEL_EXPORT_ENABLED && (
@@ -108,9 +126,20 @@ export const EditorOverflowList: React.FC<EditorOverflowListProps> = ({ onOpenCu
       <h3 className="menu-kicker">Across projects</h3>
       <MenuRow icon={<LayoutTemplate size={18} />} label="Templates" testId="menu-templates" onTap={() => { onClose(); setSidebarPanel('templates'); openOverlay('sidebar'); }} />
       <MenuRow icon={<Archive size={18} />} label="Back up all projects" testId="menu-backup" onTap={backUp} />
+      <h3 className="menu-kicker">Account</h3>
+      <MenuRow icon={<ShieldCheck size={18} />} label="Restore Purchases" testId="menu-restore-purchases"
+        onTap={() => { void restorePlus(); onClose(); }} />
+      <MenuRow icon={<LifeBuoy size={18} />} label="Manage Subscription" testId="menu-manage-subscription"
+        onTap={() => {
+          onClose();
+          if (Capacitor.isNativePlatform()) void openManageSubscriptions();
+          else openExternal(MANAGE_SUBSCRIPTIONS_URL);
+        }} />
       <h3 className="menu-kicker">About</h3>
       <MenuRow icon={<ShieldCheck size={18} />} label="Privacy Policy" testId="menu-privacy" onTap={() => { onClose(); openExternal(PRIVACY_POLICY_URL); }} />
+      <MenuRow icon={<ShieldCheck size={18} />} label="Terms of Use" testId="menu-terms" onTap={() => { onClose(); openExternal(TERMS_OF_USE_URL); }} />
       <MenuRow icon={<LifeBuoy size={18} />} label="Support" testId="menu-support" onTap={() => { onClose(); openExternal(SUPPORT_URL); }} />
+      {restoring && <p className="menu-version" data-testid="menu-restoring">Restoring purchases…</p>}
       {APP_VERSION && <p className="menu-version" data-testid="menu-version">Version {APP_VERSION}</p>}
     </div>
   );

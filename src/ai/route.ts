@@ -2,6 +2,8 @@ import { AI_ERROR_TEXT, AiRequestError, aiMockEnabled, requestSpec, type AiClien
 import { ON_DEVICE_REASON_TEXT, OnDeviceError, onDeviceGenerate, type OnDeviceBridge, type OnDeviceReason } from './onDevice';
 import { MAX_PROMPT, type AiSpec } from './spec';
 import { DESCRIBE_CLOUD_ENABLED } from '../config/features';
+import { describeCloudAllowed } from '../plus/entitlements';
+import { workbenchPlusActive } from '../plus/usePlusStore';
 
 /**
  * Which AI makes the design: Apple's on-device model first (free, private),
@@ -79,5 +81,6 @@ export function cloudStep(mock: boolean, cloudEnabled = DESCRIBE_CLOUD_ENABLED):
 export async function describeSpec(prompt: string, current: AiSpec | null): Promise<{ spec: AiSpec; source: AiSource }> {
   const { onDeviceBridge } = await import('../native/onDeviceAi');
   const mock = aiMockEnabled();
-  return generateSpec(prompt, current, { onDevice: mock ? null : onDeviceBridge(), cloud: cloudStep(mock), mock });
+  const cloudOn = describeCloudAllowed(workbenchPlusActive());
+  return generateSpec(prompt, current, { onDevice: mock ? null : onDeviceBridge(), cloud: cloudStep(mock, cloudOn), mock });
 }

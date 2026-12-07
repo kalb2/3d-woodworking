@@ -26,6 +26,14 @@ export class MemorySyncDb implements SyncDatabase {
     return Promise.resolve(this.passwordHashes.get(accountId) ?? null);
   }
 
+  setPlusEntitlement(accountId: string, lifetime: boolean, expiresAt: number | null): Promise<Account | null> {
+    const account = this.accounts.get(accountId);
+    if (!account) return Promise.resolve(null);
+    const updated: Account = { ...account, plusLifetime: lifetime, plusExpiresAt: expiresAt };
+    this.accounts.set(accountId, updated);
+    return Promise.resolve(updated);
+  }
+
   createAccount(account: Account, passwordHash?: string | null): Promise<void> {
     this.accounts.set(account.id, account);
     if (account.appleSub) this.subs.set(account.appleSub, account.id);

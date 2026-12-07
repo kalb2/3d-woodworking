@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render } from '@testing-library/react';
 
 const saveFile = vi.fn(async (..._a: unknown[]) => 'shared' as const);
@@ -15,7 +15,15 @@ vi.mock('../../utils/modelExport', () => ({
 const exportBuildPlans = vi.fn(async (..._a: unknown[]) => 'shared' as const);
 vi.mock('../../plans/exportPlans', () => ({ exportBuildPlans: (...a: unknown[]) => exportBuildPlans(...a) }));
 
-afterEach(() => { cleanup(); saveFile.mockClear(); exportDesignFile.mockClear(); exportBuildPlans.mockClear(); });
+const { grantPlusForTests } = await import('../../plus/usePlusStore');
+
+afterEach(() => {
+  cleanup();
+  grantPlusForTests(false);
+  saveFile.mockClear();
+  exportDesignFile.mockClear();
+  exportBuildPlans.mockClear();
+});
 
 const { useProjectStore } = await import('../../state/useProjectStore');
 const { EditorOverflowList } = await import('./EditorOverflow');
@@ -80,6 +88,8 @@ describe('••• 3D model', () => {
 });
 
 describe('••• build plans', () => {
+  beforeEach(() => grantPlusForTests(true));
+
   it('loads the plans module on tap and exports the open project', async () => {
     act(() => s().createProject('Bench', 'in'));
     const project = s().projects.find((p) => p.id === s().activeProjectId);

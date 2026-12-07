@@ -33,6 +33,7 @@ vi.mock('../sync/client.ts', async (orig) => ({
 
 const { useProjectStore } = await import('./useProjectStore');
 const { useAccountStore, SIGN_IN_INCOMPLETE } = await import('./useAccountStore');
+const { grantPlusForTests } = await import('../plus/usePlusStore');
 const { backupFileText, openProjectFile } = await import('../utils/projectFile');
 const { readStoredSession } = await import('../sync/client');
 const ps = () => useProjectStore.getState();
@@ -52,6 +53,7 @@ function signedIn(id = 'acct') {
 }
 
 beforeEach(() => {
+  grantPlusForTests(true);
   mem.clear();
   server.clear();
   pushRecords.mockClear();

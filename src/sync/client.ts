@@ -161,3 +161,19 @@ export function pushRecords(token: string, records: SyncRecord[]): Promise<SyncP
     body: JSON.stringify({ records }),
   });
 }
+
+export interface PlusEntitlementBody {
+  productId: string;
+  lifetime: boolean;
+  expiresAt: number | null;
+  originalTransactionId?: string;
+}
+
+/** Record Workbench Plus on the sync account after a verified App Store purchase. */
+export function pushPlusEntitlement(token: string, body: PlusEntitlementBody): Promise<{ account: Account }> {
+  return request('/plus/entitlement', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify(body),
+  });
+}

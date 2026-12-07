@@ -43,6 +43,7 @@ import { BuildPreviewImage } from '../ui/BuildPreviewImage';
 import { readProjectThumbnail } from '../../utils/projectThumbnail';
 import { collectStaleProjectThumbnails, runThumbnailQueue } from '../../utils/projectThumbnailQueue';
 import { AccountSyncStrip, ProfilePanel } from './ProfilePanel';
+import { withProjectSlot } from '../../plus/projectGate';
 
 const WELCOME_KEY = 'workbench_welcome_dismissed_v1';
 
@@ -134,8 +135,10 @@ export const HomeScreen: React.FC = () => {
   };
 
   const handleDuplicate = (id: string) => {
-    duplicateProject(id);
-    showToast('Project duplicated');
+    withProjectSlot(() => {
+      duplicateProject(id);
+      showToast('Project duplicated');
+    });
   };
 
   const handleDelete = (id: string, name: string) => {
@@ -156,13 +159,15 @@ export const HomeScreen: React.FC = () => {
   };
 
   const startTemplate = (templateId: string) => {
-    const ok = createProjectFromTemplate(templateId, preferences.defaultUnit);
-    if (!ok) {
-      showToast('Could not start that template.');
-      return;
-    }
-    setPreview(null);
-    setView('editor');
+    withProjectSlot(() => {
+      const ok = createProjectFromTemplate(templateId, preferences.defaultUnit);
+      if (!ok) {
+        showToast('Could not start that template.');
+        return;
+      }
+      setPreview(null);
+      setView('editor');
+    });
   };
 
   const openCommunityPlan = (plan: CommunityPlanDetail) => {
