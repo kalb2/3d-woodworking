@@ -24,7 +24,7 @@ Localized display names can mirror the StoreKit config in `ios/App/App/Products.
 
 After deploy, run D1 migration `worker/migrations/0004_plus_entitlement.sql` on database `workbench`.
 
-The sync Worker gates `GET`/`PUT` `/api/v1/projects` on Plus. The app posts entitlements to `POST /api/v1/plus/entitlement` after purchase or restore (App Store receipt validation on the server can be added later; this PR does not deploy the Worker).
+The sync Worker gates `GET`/`PUT` `/api/v1/projects` on Plus. After purchase or restore, the app posts the StoreKit 2 signed transaction JWS (`transaction.jwsRepresentation` from `@capgo/native-purchases`) to `POST /api/v1/plus/entitlement`. The Worker verifies the JWS (x5c chain to Apple Root CA G3, bundle id, product id, environment, expiry, revocation) before updating `plus_*` on the account—no App Store Connect API key is required.
 
 ## Paywall placement (app)
 

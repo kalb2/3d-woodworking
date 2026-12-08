@@ -62,14 +62,35 @@ function readBody<T>(text: string): T & { error?: string } {
   }
 }
 
+export class SyncRequestError extends Error {
+  readonly status: number;
+  readonly code?: string;
+
+  constructor(message: string, status: number, code?: string) {
+    super(message);
+    this.name = 'SyncRequestError';
+    this.status = status;
+    this.code = code;
+  }
+}
+
+export function isPlusRequiredError(error: unknown): boolean {
+  return error instanceof SyncRequestError
+    && error.status === 403
+    && error.code === 'plus_required';
+}
+
 export async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   if (!syncServerConfigured()) throw new Error(SYNC_SERVER_UNCONFIGURED);
   const headers = new Headers(init.headers);
   if (init.body && !headers.has('content-type')) headers.set('content-type', 'application/json');
   const response = await fetch(`${syncBaseUrl()}${API_PREFIX}${path}`, { ...init, headers });
   const text = await response.text();
-  const body = readBody<T>(text);
-  if (!response.ok) throw new Error(body.error || `Sync request failed (${response.status}).`);
+  const body = readBody<T & { code?: string }>(text);
+  if (!response.ok) {
+    const code = typeof body.code === 'string' ? body.code : undefined;
+    throw new SyncRequestError(body.error || `Sync request failed (${response.status}).`, response.status, code);
+  }
   return body;
 }
 
@@ -163,13 +184,10 @@ export function pushRecords(token: string, records: SyncRecord[]): Promise<SyncP
 }
 
 export interface PlusEntitlementBody {
-  productId: string;
-  lifetime: boolean;
-  expiresAt: number | null;
-  originalTransactionId?: string;
+  signedTransaction: string;
 }
 
-/** Record Workbench Plus on the sync account after a verified App Store purchase. */
+/** Record Workbench Plus on the sync account after server-verified StoreKit JWS. */
 export function pushPlusEntitlement(token: string, body: PlusEntitlementBody): Promise<{ account: Account }> {
   return request('/plus/entitlement', {
     method: 'POST',

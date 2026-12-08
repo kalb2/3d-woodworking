@@ -1,9 +1,17 @@
 import { create } from 'zustand';
 import { isPlusActive, plusFromAccount, type PlusSnapshot } from './entitlements';
-import { loadStoreProducts, purchasePlusProduct, refreshPlusFromStore, restorePlusPurchases, type PlusProductQuote } from './iap';
+import {
+  bestPlusSignedTransaction,
+  loadStoreProducts,
+  purchasePlusProduct,
+  refreshPlusFromStore,
+  restorePlusPurchases,
+  type PlusProductQuote,
+} from './iap';
 import type { PlusProductId } from './products';
-import { pushPlusEntitlement } from '../sync/client';
+import { pushPlusEntitlement, readStoredSession, writeStoredSession } from '../sync/client';
 import { useAccountStore } from '../state/useAccountStore';
+import type { Account } from '../sync/types';
 
 interface PlusState {
   initialized: boolean;
@@ -77,15 +85,11 @@ export const usePlusStore = create<PlusState>((set, get) => ({
   buy: async (productId) => {
     set({ purchasing: productId, lastError: null });
     try {
-      const local = await purchasePlusProduct(productId);
+      const { snapshot: local, signedTransaction } = await purchasePlusProduct(productId);
       set({ local, purchasing: null });
       const token = useAccountStore.getState().token;
-      if (token) {
-        await pushPlusEntitlement(token, {
-          productId,
-          lifetime: local.lifetime,
-          expiresAt: local.expiresAt,
-        }).catch(() => undefined);
+      if (token && signedTransaction) {
+        await pushSignedPlusEntitlementToServer(token, signedTransaction).catch(() => undefined);
       }
       return true;
     } catch (error) {
@@ -106,11 +110,7 @@ export const usePlusStore = create<PlusState>((set, get) => ({
       set({ local: merged, restoring: false });
       const token = useAccountStore.getState().token;
       if (token && isPlusActive(merged)) {
-        await pushPlusEntitlement(token, {
-          productId: merged.lifetime ? 'com.k24corp.workbench.plus.lifetime' : 'com.k24corp.workbench.plus.yearly',
-          lifetime: merged.lifetime,
-          expiresAt: merged.expiresAt,
-        }).catch(() => undefined);
+        await syncPlusEntitlementToServer(token).catch(() => undefined);
       }
       return isPlusActive(merged);
     } catch (error) {
@@ -135,6 +135,35 @@ export function workbenchPlusActive(now = Date.now()): boolean {
   const local = usePlusStore.getState().local;
   const account = plusFromAccount(useAccountStore.getState().account);
   return isPlusActive(mergeSnapshots(local, account), now);
+}
+
+export async function pushSignedPlusEntitlementToServer(token: string, signedTransaction: string): Promise<Account> {
+  const { account } = await pushPlusEntitlement(token, { signedTransaction });
+  useAccountStore.setState({ account });
+  writeStoredSessionFromAccount(token, account);
+  applyServerPlus(account);
+  return account;
+}
+
+async function syncPlusEntitlementToServer(token: string): Promise<void> {
+  const signedTransaction = await bestPlusSignedTransaction();
+  if (!signedTransaction) return;
+  await pushSignedPlusEntitlementToServer(token, signedTransaction);
+}
+
+/** Signed-in: send the best StoreKit JWS so the server records Plus before cloud sync. */
+export async function syncPlusEntitlementToServerIfPossible(token: string): Promise<boolean> {
+  try {
+    await syncPlusEntitlementToServer(token);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+function writeStoredSessionFromAccount(token: string, account: Account) {
+  const stored = readStoredSession();
+  if (stored?.token === token) writeStoredSession({ token, account });
 }
 
 /** Call after sign-in when /me returns Plus fields from the server. */
