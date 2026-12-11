@@ -1,3 +1,6 @@
+// Must stay first: @peculiar/x509 (StoreKit JWS verification) pulls in tsyringe,
+// which needs the Reflect metadata polyfill loaded before it evaluates.
+import 'reflect-metadata';
 import { D1SyncDb, type D1Like } from './d1Db.ts';
 import { handleSyncRequest } from './handler.ts';
 import { D1AuthAttemptStore } from './rateLimit.ts';
