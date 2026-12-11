@@ -1,3 +1,6 @@
+// Must stay first: @peculiar/x509 pulls in tsyringe, which needs the Reflect
+// metadata polyfill before it loads (Worker, Vite config/dev plugin, tests).
+import 'reflect-metadata';
 import { X509Certificate } from '@peculiar/x509';
 import { importX509, jwtVerify } from 'jose';
 import { APPLE_ROOT_CA_G3_DER } from './appleRootCaG3.ts';
