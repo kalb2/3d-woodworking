@@ -22,7 +22,7 @@ Digital goods (Plus, cloud sync, paid exports) stay inside IAP — no web checko
 | Lapsed subscription | Plus closes on next StoreKit refresh; projects on device stay editable; 4th project / export / sync show paywall |
 | Free tier | 3 projects, on-screen cut list, 5 Describe it uses, Community with sign-in |
 
-The sync Worker treats the account `plus_*` fields as the server-side gate for `GET`/`PUT` `/projects`. The app refreshes from StoreKit and posts `POST /api/v1/plus/entitlement` after purchase or restore.
+The sync Worker treats the account `plus_*` fields as the server-side gate for `GET`/`PUT` `/projects`. The app refreshes from StoreKit and posts `POST /api/v1/plus/entitlement` with `{ "signedTransaction": "<JWS>" }` after purchase or restore. Unsigned product-id bodies are rejected (`jws_required`).
 
 ## Manual QA hooks in the app
 

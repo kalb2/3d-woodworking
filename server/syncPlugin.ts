@@ -89,6 +89,7 @@ export function syncDevPlugin(): Plugin {
           requireSignIn: false,
           mockSpec: mockDescribe,
         },
+        allowXcodePlus: true,
       });
       res.statusCode = response.status;
       response.headers.forEach((value, key) => res.setHeader(key, value));

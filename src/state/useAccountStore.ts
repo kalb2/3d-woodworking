@@ -6,6 +6,7 @@ import {
   fetchMe,
   fetchRecords,
   pushRecords,
+  isPlusRequiredError,
   readStoredSession,
   signInWithIdentity,
   signInWithPassword,
@@ -31,7 +32,7 @@ import type { FurnitureProject } from '../types/furniture.ts';
 import { useAppStore } from './useAppStore.ts';
 import { setProjectPersistListener, useProjectStore } from './useProjectStore.ts';
 import { canUseCloudSync } from '../plus/entitlements.ts';
-import { applyServerPlus, workbenchPlusActive } from '../plus/usePlusStore.ts';
+import { applyServerPlus, syncPlusEntitlementToServerIfPossible, workbenchPlusActive } from '../plus/usePlusStore.ts';
 import { usePaywallStore } from '../plus/usePaywallStore.ts';
 
 const MIGRATION_PREFIX = 'workbench_migration_v1:';
@@ -507,15 +508,33 @@ export const useAccountStore = create<AccountState>((set, get) => ({
     set({ syncStatus: 'syncing', lastError: null });
     try {
       const tooLarge = await pushLocal(token, account.id);
-      writeMigration(account.id, 'done');
-      set({
-        syncStatus: 'idle',
-        lastSyncedAt: Date.now(),
-        migration: 'done',
-        lastError: null,
-        ...(tooLarge.length ? { notice: tooLargeNotice(tooLarge) } : {}),
-      });
+      finishSuccessfulSync(set, account.id, tooLarge);
     } catch (error) {
+      if (isPlusRequiredError(error)) {
+        const pushed = await syncPlusEntitlementToServerIfPossible(token);
+        if (pushed) {
+          try {
+            const tooLarge = await pushLocal(token, account.id);
+            finishSuccessfulSync(set, account.id, tooLarge);
+            return;
+          } catch (retryError) {
+            if (!isPlusRequiredError(retryError)) {
+              set({
+                syncStatus: isOffline(retryError) ? 'offline' : 'error',
+                lastError: errorMessage(retryError, 'Sync failed.'),
+              });
+              return;
+            }
+          }
+        }
+        set({
+          syncStatus: 'idle',
+          lastError: null,
+          notice: 'Cloud sync needs Workbench Plus on your account. Your projects on this device are unchanged.',
+        });
+        usePaywallStore.getState().show('cloud_sync');
+        return;
+      }
       set({
         syncStatus: isOffline(error) ? 'offline' : 'error',
         lastError: errorMessage(error, 'Sync failed.'),
@@ -523,6 +542,21 @@ export const useAccountStore = create<AccountState>((set, get) => ({
     }
   },
 }));
+
+function finishSuccessfulSync(
+  set: (partial: Partial<AccountState>) => void,
+  accountId: string,
+  tooLarge: string[],
+) {
+  writeMigration(accountId, 'done');
+  set({
+    syncStatus: 'idle',
+    lastSyncedAt: Date.now(),
+    migration: 'done',
+    lastError: null,
+    ...(tooLarge.length ? { notice: tooLargeNotice(tooLarge) } : {}),
+  });
+}
 
 function refuseIfUnconfigured(
   set: (partial: Partial<AccountState>) => void,

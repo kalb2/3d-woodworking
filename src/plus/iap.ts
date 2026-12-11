@@ -37,6 +37,41 @@ function writeWebPlus(snapshot: PlusSnapshot | null) {
   else localStorage.setItem(WEB_PLUS_KEY, JSON.stringify(snapshot));
 }
 
+function plusJwsRank(tx: Transaction): number {
+  if (!tx.productIdentifier || !PLUS_PRODUCT_IDS.includes(tx.productIdentifier as PlusProductId)) return 0;
+  const jws = tx.jwsRepresentation?.trim();
+  if (!jws) return 0;
+  if (tx.productIdentifier === PLUS_PRODUCT_LIFETIME) return 3;
+  if (tx.isActive === false) return 0;
+  return 2;
+}
+
+/** Best StoreKit 2 signed transaction JWS for Workbench Plus (lifetime wins). */
+export function pickBestPlusSignedTransaction(transactions: Transaction[]): string | null {
+  let best: { rank: number; jws: string } | null = null;
+  for (const tx of transactions) {
+    const rank = plusJwsRank(tx);
+    if (!rank) continue;
+    const jws = tx.jwsRepresentation!.trim();
+    if (!best || rank > best.rank) best = { rank, jws };
+  }
+  return best?.jws ?? null;
+}
+
+async function allPlusTransactions(): Promise<Transaction[]> {
+  if (!Capacitor.isNativePlatform()) return [];
+  await NativePurchases.restorePurchases().catch(() => undefined);
+  const [subs, inapp] = await Promise.all([
+    NativePurchases.getPurchases({ productType: PURCHASE_TYPE.SUBS }).catch(() => ({ purchases: [] as Transaction[] })),
+    NativePurchases.getPurchases({ productType: PURCHASE_TYPE.INAPP }).catch(() => ({ purchases: [] as Transaction[] })),
+  ]);
+  return [...(subs.purchases ?? []), ...(inapp.purchases ?? [])];
+}
+
+export async function bestPlusSignedTransaction(): Promise<string | null> {
+  return pickBestPlusSignedTransaction(await allPlusTransactions());
+}
+
 function snapshotFromTransactions(transactions: Transaction[]): PlusSnapshot {
   let lifetime = false;
   let expiresAt: number | null = null;
@@ -80,27 +115,31 @@ export async function refreshPlusFromStore(): Promise<PlusSnapshot> {
     const web = readWebPlus();
     return web ?? { lifetime: false, expiresAt: null };
   }
-  await NativePurchases.restorePurchases().catch(() => undefined);
-  const [subs, inapp] = await Promise.all([
-    NativePurchases.getPurchases({ productType: PURCHASE_TYPE.SUBS }).catch(() => ({ purchases: [] as Transaction[] })),
-    NativePurchases.getPurchases({ productType: PURCHASE_TYPE.INAPP }).catch(() => ({ purchases: [] as Transaction[] })),
-  ]);
-  return snapshotFromTransactions([...(subs.purchases ?? []), ...(inapp.purchases ?? [])]);
+  return snapshotFromTransactions(await allPlusTransactions());
 }
 
-export async function purchasePlusProduct(productId: PlusProductId): Promise<PlusSnapshot> {
+export interface PlusPurchaseOutcome {
+  snapshot: PlusSnapshot;
+  signedTransaction: string | null;
+}
+
+export async function purchasePlusProduct(productId: PlusProductId): Promise<PlusPurchaseOutcome> {
   if (!Capacitor.isNativePlatform()) {
     const snapshot: PlusSnapshot = productId === PLUS_PRODUCT_LIFETIME
       ? { lifetime: true, expiresAt: null }
       : { lifetime: false, expiresAt: Date.now() + 365 * 24 * 60 * 60 * 1000 };
     writeWebPlus(snapshot);
-    return snapshot;
+    return { snapshot, signedTransaction: null };
   }
   const type = productId === PLUS_PRODUCT_LIFETIME ? PURCHASE_TYPE.INAPP : PURCHASE_TYPE.SUBS;
   const transaction = await NativePurchases.purchaseProduct({ productIdentifier: productId, productType: type });
   const refreshed = await refreshPlusFromStore();
-  if (transaction.productIdentifier === PLUS_PRODUCT_LIFETIME) return { lifetime: true, expiresAt: null };
-  return refreshed;
+  const fromPurchase = transaction.jwsRepresentation?.trim() ?? null;
+  const signedTransaction = fromPurchase ?? (await bestPlusSignedTransaction());
+  if (transaction.productIdentifier === PLUS_PRODUCT_LIFETIME) {
+    return { snapshot: { lifetime: true, expiresAt: null }, signedTransaction };
+  }
+  return { snapshot: refreshed, signedTransaction };
 }
 
 export async function restorePlusPurchases(): Promise<PlusSnapshot> {

@@ -22,7 +22,7 @@ import type { AppleRevokeResult } from './appleRevoke.ts';
 import { handleCommunityRequest, type CommunityHandlerOptions } from './community/handler.ts';
 import type { CommunityStore } from './community/store.ts';
 import { accountHasPlus, PLUS_REQUIRED_CODE, PLUS_REQUIRED_ERROR } from './plus.ts';
-import { PLUS_PRODUCT_IDS, PLUS_PRODUCT_LIFETIME } from '../plus/products.ts';
+import { StoreKitJwsError, verifyStoreKitTransactionJws, type VerifiedPlusEntitlement } from './storeKitJws.ts';
 
 export interface SyncHandlerOptions {
   db: SyncDatabase;
@@ -45,6 +45,10 @@ export interface SyncHandlerOptions {
   communityMedia?: import('./community/media.ts').CommunityMedia;
   /** Account ids allowed to moderate featured/hidden plans. */
   communityAdminIds?: string[];
+  /** Dev only: accept unsigned Xcode StoreKit payloads on POST /plus/entitlement. */
+  allowXcodePlus?: boolean;
+  /** Tests: stub App Store JWS verification. */
+  verifyPlusTransaction?: (signedTransaction: string, now: number) => Promise<VerifiedPlusEntitlement>;
 }
 
 /** PUT /projects body larger than this is refused (413). */
@@ -272,19 +276,31 @@ export async function handleSyncRequest(request: Request, options: SyncHandlerOp
   if (request.method === 'POST' && path === '/plus/entitlement') {
     const account = await requireAccount(request, db);
     if (account instanceof Response) return account;
-    let body: { productId?: string; lifetime?: boolean; expiresAt?: number | null };
+    let body: { signedTransaction?: string };
     try {
-      body = await request.json() as { productId?: string; lifetime?: boolean; expiresAt?: number | null };
+      body = await request.json() as { signedTransaction?: string };
     } catch {
       return json({ error: 'Expected JSON.' }, 400);
     }
-    const productId = body.productId ?? '';
-    if (!PLUS_PRODUCT_IDS.includes(productId as (typeof PLUS_PRODUCT_IDS)[number])) {
-      return json({ error: 'Unknown product.' }, 400);
+    const signedTransaction = typeof body.signedTransaction === 'string' ? body.signedTransaction.trim() : '';
+    if (!signedTransaction) {
+      return json({ error: 'A signed App Store transaction (StoreKit JWS) is required.', code: 'jws_required' }, 400);
     }
-    const lifetime = productId === PLUS_PRODUCT_LIFETIME || Boolean(body.lifetime);
-    const expiresAt = lifetime ? null : (typeof body.expiresAt === 'number' ? body.expiresAt : null);
-    const updated = await db.setPlusEntitlement(account.id, lifetime, expiresAt);
+    const now = (options.now ?? Date.now)();
+    const verify = options.verifyPlusTransaction ?? ((jws, at) => verifyStoreKitTransactionJws(jws, {
+      allowXcode: options.allowXcodePlus,
+      now: at,
+    }));
+    let verified: VerifiedPlusEntitlement;
+    try {
+      verified = await verify(signedTransaction, now);
+    } catch (error) {
+      if (error instanceof StoreKitJwsError) {
+        return json({ error: error.message, code: error.code }, 400);
+      }
+      return json({ error: 'That purchase could not be verified.' }, 400);
+    }
+    const updated = await db.setPlusEntitlement(account.id, verified.lifetime, verified.expiresAt);
     if (!updated) return json({ error: 'Account not found.' }, 404);
     return json({ account: updated });
   }
