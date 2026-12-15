@@ -13,6 +13,7 @@ import { saveFile, saveMessage, type SaveResult } from '../../native/fileExport'
 import { MODEL_EXPORT_ENABLED } from '../../config/features';
 import { canExportCutList } from '../../plus/entitlements';
 import { usePaywallStore } from '../../plus/usePaywallStore';
+import { restorePlusWithFeedback } from '../../plus/restoreFlow';
 import { workbenchPlusActive } from '../../plus/usePlusStore';
 import { designParts, exportDesignFile, type ModelFormat } from '../../utils/modelExport';
 
@@ -45,7 +46,6 @@ export const EditorOverflowList: React.FC<EditorOverflowListProps> = ({ onOpenCu
   const { activeProjectId, projects } = useProjectStore();
   const currentProject = projects.find((project) => project.id === activeProjectId);
   const [copied, setCopied] = useState(false);
-  const restorePlus = usePlusStore((s) => s.restore);
   const restoring = usePlusStore((s) => s.restoring);
 
   /** The share sheet is the feedback on iOS; only say something when saving failed. */
@@ -128,7 +128,7 @@ export const EditorOverflowList: React.FC<EditorOverflowListProps> = ({ onOpenCu
       <MenuRow icon={<Archive size={18} />} label="Back up all projects" testId="menu-backup" onTap={backUp} />
       <h3 className="menu-kicker">Account</h3>
       <MenuRow icon={<ShieldCheck size={18} />} label="Restore Purchases" testId="menu-restore-purchases"
-        onTap={() => { void restorePlus(); onClose(); }} />
+        onTap={() => { void restorePlusWithFeedback(); onClose(); }} />
       <MenuRow icon={<LifeBuoy size={18} />} label="Manage Subscription" testId="menu-manage-subscription"
         onTap={() => {
           onClose();

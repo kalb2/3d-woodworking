@@ -11,6 +11,7 @@ import { isPlusActive, plusFromAccount } from '../../plus/entitlements';
 import { openManageSubscriptions } from '../../plus/iap';
 import { usePlusStore, workbenchPlusActive } from '../../plus/usePlusStore';
 import { usePaywallStore } from '../../plus/usePaywallStore';
+import { restorePlusWithFeedback } from '../../plus/restoreFlow';
 
 function formatSynced(at: number | null) {
   if (!at) return 'Not synced yet';
@@ -90,7 +91,6 @@ export const ProfilePanel: React.FC = () => {
 
   const plusLocal = usePlusStore((s) => s.local);
   const restoring = usePlusStore((s) => s.restoring);
-  const restorePlus = usePlusStore((s) => s.restore);
   const plusActive = workbenchPlusActive();
 
   const busy = syncStatus === 'syncing';
@@ -107,6 +107,55 @@ export const ProfilePanel: React.FC = () => {
     if (formRef.current && !formRef.current.reportValidity()) return;
     void action(username, password);
   }
+
+  const plusSection = (
+    <section className="profile-plus" data-testid="profile-plus">
+      <div className="profile-plus-head">
+        <Sparkles size={18} />
+        <div>
+          <strong>Workbench Plus</strong>
+          <p>{plusActive ? 'Active on this device' : 'Unlimited projects, cloud sync, exports, full Describe it'}</p>
+        </div>
+      </div>
+      <div className="profile-actions">
+        {!plusActive && (
+          <button
+            type="button"
+            className="glass-button active"
+            data-testid="profile-upgrade-plus"
+            onClick={() => usePaywallStore.getState().show('upgrade')}
+          >
+            <span>View Plus plans</span>
+          </button>
+        )}
+        <button
+          type="button"
+          className="glass-button"
+          data-testid="profile-restore-purchases"
+          disabled={busy || restoring}
+          onClick={() => { void restorePlusWithFeedback(); }}
+        >
+          <span>{restoring ? 'Restoring…' : 'Restore Purchases'}</span>
+        </button>
+        {account && plusActive && !isPlusActive(plusFromAccount(account), Date.now()) && isPlusActive(plusLocal) && (
+          <p className="profile-note">Subscription is active on this device. Sign in and sync to use cloud backup.</p>
+        )}
+        {(plusActive || account?.plusExpiresAt) && (
+          <button
+            type="button"
+            className="glass-button"
+            data-testid="profile-manage-subscription"
+            onClick={() => {
+              if (Capacitor.isNativePlatform()) void openManageSubscriptions();
+              else openExternal(MANAGE_SUBSCRIPTIONS_URL);
+            }}
+          >
+            <span>Manage Subscription</span>
+          </button>
+        )}
+      </div>
+    </section>
+  );
 
   return (
     <div className="profile-panel" data-testid="profile-panel">
@@ -208,6 +257,7 @@ export const ProfilePanel: React.FC = () => {
                 <span>Try again</span>
               </button>
             )}
+            {plusSection}
           </div>
         )}
 
@@ -253,52 +303,7 @@ export const ProfilePanel: React.FC = () => {
               </div>
             )}
 
-            <section className="profile-plus" data-testid="profile-plus">
-              <div className="profile-plus-head">
-                <Sparkles size={18} />
-                <div>
-                  <strong>Workbench Plus</strong>
-                  <p>{plusActive ? 'Active on this device' : 'Unlimited projects, cloud sync, exports, full Describe it'}</p>
-                </div>
-              </div>
-              <div className="profile-actions">
-                {!plusActive && (
-                  <button
-                    type="button"
-                    className="glass-button active"
-                    data-testid="profile-upgrade-plus"
-                    onClick={() => usePaywallStore.getState().show('upgrade')}
-                  >
-                    <span>View Plus plans</span>
-                  </button>
-                )}
-                <button
-                  type="button"
-                  className="glass-button"
-                  data-testid="profile-restore-purchases"
-                  disabled={busy || restoring}
-                  onClick={() => { void restorePlus(); }}
-                >
-                  <span>{restoring ? 'Restoring…' : 'Restore Purchases'}</span>
-                </button>
-                {plusActive && !isPlusActive(plusFromAccount(account), Date.now()) && isPlusActive(plusLocal) && (
-                  <p className="profile-note">Subscription is active on this device. Sign in and sync to use cloud backup.</p>
-                )}
-                {(plusActive || account.plusExpiresAt) && (
-                  <button
-                    type="button"
-                    className="glass-button"
-                    data-testid="profile-manage-subscription"
-                    onClick={() => {
-                      if (Capacitor.isNativePlatform()) void openManageSubscriptions();
-                      else openExternal(MANAGE_SUBSCRIPTIONS_URL);
-                    }}
-                  >
-                    <span>Manage Subscription</span>
-                  </button>
-                )}
-              </div>
-            </section>
+            {plusSection}
 
             <div className="profile-actions">
               {migration !== 'needed' && (

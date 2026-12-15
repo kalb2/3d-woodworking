@@ -4,6 +4,7 @@ import { PRIVACY_POLICY_URL, TERMS_OF_USE_URL, openExternal } from '../../config
 import { PLUS_LIST_PRICES, PLUS_PRODUCT_LIFETIME, PLUS_PRODUCT_MONTHLY, PLUS_PRODUCT_YEARLY, type PlusProductId } from '../../plus/products';
 import { usePlusStore } from '../../plus/usePlusStore';
 import { usePaywallStore, type PaywallReason } from '../../plus/usePaywallStore';
+import { restorePlusWithFeedback } from '../../plus/restoreFlow';
 import { useReliableTap } from '../../utils/reliableTap';
 
 const REASON_COPY: Record<PaywallReason, { title: string; detail: string }> = {
@@ -31,7 +32,7 @@ const REASON_COPY: Record<PaywallReason, { title: string; detail: string }> = {
 
 export const PaywallSheet: React.FC = () => {
   const { open, reason, close } = usePaywallStore();
-  const { products, purchasing, restoring, lastError, buy, restore, init } = usePlusStore();
+  const { products, purchasing, restoring, lastError, buy, init } = usePlusStore();
   const copy = REASON_COPY[reason];
 
   useEffect(() => {
@@ -56,7 +57,7 @@ export const PaywallSheet: React.FC = () => {
   }, [products]);
 
   const tapClose = useReliableTap(close);
-  const tapRestore = useReliableTap(() => { void restore(); });
+  const tapRestore = useReliableTap(() => { void restorePlusWithFeedback(); });
 
   if (!open) return null;
 
@@ -64,7 +65,7 @@ export const PaywallSheet: React.FC = () => {
 
   return (
     <div
-      className="new-project-backdrop"
+      className="new-project-backdrop paywall-backdrop"
       data-testid="paywall-sheet"
       onPointerUp={(e) => { if (e.target === e.currentTarget && !busy) close(); }}
     >

@@ -30,7 +30,9 @@ import { captureProjectThumbnail } from './utils/projectThumbnail';
 import { JoinSheet } from './joinery/JoinSheet';
 import { DescribeSheet } from './ai/DescribeSheet';
 import { PaywallSheet } from './components/plus/PaywallSheet';
+import { PlusNotice } from './components/plus/PlusNotice';
 import { usePlusStore } from './plus/usePlusStore';
+import { startPlusAutoRefresh } from './plus/autoRefresh';
 
 export const App: React.FC = () => {
   useUndoShortcuts();
@@ -75,6 +77,9 @@ export const App: React.FC = () => {
     void usePlusStore.getState().init();
   }, [loadProjects, loadPreferences, loadSession]);
 
+  // Plus follows StoreKit while the app is open: foreground and transaction updates (read-only, no restore).
+  useEffect(() => startPlusAutoRefresh(), []);
+
   // Debug builds launched with WB_AI_SELFTEST=1 run one on-device Describe it check (logs only).
   useEffect(() => {
     void import('./native/onDeviceAi').then(async (m) => {
@@ -100,6 +105,8 @@ export const App: React.FC = () => {
       <>
         <HomeScreen />
         <SaveErrorBanner />
+        <PaywallSheet />
+        <PlusNotice />
       </>
     );
   }
@@ -194,6 +201,7 @@ export const App: React.FC = () => {
         authToken={authToken}
       />
       <PaywallSheet />
+      <PlusNotice />
     </div>
   );
 };
