@@ -43,7 +43,7 @@ import { BuildPreviewImage } from '../ui/BuildPreviewImage';
 import { readProjectThumbnail } from '../../utils/projectThumbnail';
 import { collectStaleProjectThumbnails, runThumbnailQueue } from '../../utils/projectThumbnailQueue';
 import { AccountSyncStrip, ProfilePanel } from './ProfilePanel';
-import { withProjectSlot } from '../../plus/projectGate';
+import { requireProjectSlot, withProjectSlot } from '../../plus/projectGate';
 
 const WELCOME_KEY = 'workbench_welcome_dismissed_v1';
 
@@ -159,7 +159,12 @@ export const HomeScreen: React.FC = () => {
   };
 
   const startTemplate = (templateId: string) => {
-    withProjectSlot(() => {
+    // At the limit the paywall opens; close the template preview so it is not stacked under it.
+    if (!requireProjectSlot()) {
+      setPreview(null);
+      return;
+    }
+    {
       const ok = createProjectFromTemplate(templateId, preferences.defaultUnit);
       if (!ok) {
         showToast('Could not start that template.');
@@ -167,7 +172,7 @@ export const HomeScreen: React.FC = () => {
       }
       setPreview(null);
       setView('editor');
-    });
+    }
   };
 
   const openCommunityPlan = (plan: CommunityPlanDetail) => {

@@ -5,7 +5,7 @@ import { roomFromScan } from '../../generators/roomScan';
 import { useProjectStore } from '../../state/useProjectStore';
 import { UNIT_CHOICES } from '../../utils/units';
 import type { LengthUnit } from '../../types/furniture';
-import { requireProjectSlot, withProjectSlot } from '../../plus/projectGate';
+import { requireProjectSlot } from '../../plus/projectGate';
 
 interface NewProjectSheetProps {
   open: boolean;
@@ -33,7 +33,10 @@ export const NewProjectSheet: React.FC<NewProjectSheetProps> = ({ open, onClose,
 
   const scanRoom = async () => {
     if (scanning) return;
-    if (!requireProjectSlot()) return;
+    if (!requireProjectSlot()) {
+      onClose();
+      return;
+    }
     setScanError(null);
     setScanning(true);
     try {
@@ -55,14 +58,17 @@ export const NewProjectSheet: React.FC<NewProjectSheetProps> = ({ open, onClose,
   };
 
   const submit = () => {
-    withProjectSlot(() => {
+    // At the limit the paywall opens; close this sheet so it is not stacked under it.
+    if (!requireProjectSlot()) {
+      onClose();
+      return;
+    }
     const title = name.trim() || `Project ${projects.length + 1}`;
     createProject(title, unit);
     setName('');
     setUnit('in');
     onCreated?.();
     onClose();
-    });
   };
 
   return (

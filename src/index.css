@@ -3498,7 +3498,13 @@ html, body, #root {
 .profile-plus-head { display: flex; gap: 10px; align-items: flex-start; color: #0f172a; }
 .profile-plus-head p { margin: 4px 0 0; font-size: 13px; color: #64748b; line-height: 1.4; font-weight: 400; }
 
+.paywall-backdrop { z-index: 500; }
 .paywall-card { max-width: 440px; gap: 14px !important; }
+/* Yearly is the highlighted (orange) plan: darker orange and white text so the small print stays readable. */
+.paywall-plan.active { background: #b45309; border-color: #b45309; }
+.paywall-plan.active .paywall-plan-title, .paywall-plan.active .paywall-plan-price { color: #ffffff; }
+.paywall-plan.active .paywall-plan-note { color: #ffffff; font-weight: 500; }
+.plus-notice { position: fixed; left: 50%; bottom: calc(32px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 600; max-width: calc(100vw - 32px); padding: 12px 20px; border-radius: 12px; background: #0f172a; color: #ffffff; font-size: 14px; font-weight: 600; box-shadow: 0 8px 24px rgba(15,23,42,0.25); }
 .paywall-benefits { margin: 0; padding-left: 18px; font-size: 14px; color: #334155; line-height: 1.5; }
 .paywall-plans { display: flex; flex-direction: column; gap: 8px; }
 .paywall-plan { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; min-height: 56px; padding: 12px 14px !important; }

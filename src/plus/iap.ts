@@ -37,20 +37,34 @@ function writeWebPlus(snapshot: PlusSnapshot | null) {
   else localStorage.setItem(WEB_PLUS_KEY, JSON.stringify(snapshot));
 }
 
-function plusJwsRank(tx: Transaction): number {
+/** True when Apple revoked the transaction (refund or developer issue). */
+function isRevoked(tx: Transaction): boolean {
+  return Boolean(tx.revocationDate);
+}
+
+/** A subscription only counts while its current period has not ended. */
+function subscriptionExpiry(tx: Transaction, now: number): number | null {
+  if (tx.isActive === false) return null;
+  const expiry = tx.expirationDate ? Date.parse(tx.expirationDate) : NaN;
+  if (!Number.isFinite(expiry) || expiry <= now) return null;
+  return expiry;
+}
+
+function plusJwsRank(tx: Transaction, now: number): number {
   if (!tx.productIdentifier || !PLUS_PRODUCT_IDS.includes(tx.productIdentifier as PlusProductId)) return 0;
   const jws = tx.jwsRepresentation?.trim();
   if (!jws) return 0;
+  if (isRevoked(tx)) return 0;
   if (tx.productIdentifier === PLUS_PRODUCT_LIFETIME) return 3;
-  if (tx.isActive === false) return 0;
+  if (subscriptionExpiry(tx, now) == null) return 0;
   return 2;
 }
 
 /** Best StoreKit 2 signed transaction JWS for Workbench Plus (lifetime wins). */
-export function pickBestPlusSignedTransaction(transactions: Transaction[]): string | null {
+export function pickBestPlusSignedTransaction(transactions: Transaction[], now = Date.now()): string | null {
   let best: { rank: number; jws: string } | null = null;
   for (const tx of transactions) {
-    const rank = plusJwsRank(tx);
+    const rank = plusJwsRank(tx, now);
     if (!rank) continue;
     const jws = tx.jwsRepresentation!.trim();
     if (!best || rank > best.rank) best = { rank, jws };
@@ -58,12 +72,16 @@ export function pickBestPlusSignedTransaction(transactions: Transaction[]): stri
   return best?.jws ?? null;
 }
 
+/**
+ * Reads what this Apple ID is entitled to right now. This never calls restorePurchases(): that
+ * can pop an Apple ID sign-in prompt, so only the explicit Restore buttons use it. A failed read
+ * throws so a flaky store call cannot be mistaken for "no Plus".
+ */
 async function allPlusTransactions(): Promise<Transaction[]> {
   if (!Capacitor.isNativePlatform()) return [];
-  await NativePurchases.restorePurchases().catch(() => undefined);
   const [subs, inapp] = await Promise.all([
-    NativePurchases.getPurchases({ productType: PURCHASE_TYPE.SUBS }).catch(() => ({ purchases: [] as Transaction[] })),
-    NativePurchases.getPurchases({ productType: PURCHASE_TYPE.INAPP }).catch(() => ({ purchases: [] as Transaction[] })),
+    NativePurchases.getPurchases({ productType: PURCHASE_TYPE.SUBS, onlyCurrentEntitlements: true }),
+    NativePurchases.getPurchases({ productType: PURCHASE_TYPE.INAPP, onlyCurrentEntitlements: true }),
   ]);
   return [...(subs.purchases ?? []), ...(inapp.purchases ?? [])];
 }
@@ -72,19 +90,19 @@ export async function bestPlusSignedTransaction(): Promise<string | null> {
   return pickBestPlusSignedTransaction(await allPlusTransactions());
 }
 
-function snapshotFromTransactions(transactions: Transaction[]): PlusSnapshot {
+/** Plus from StoreKit transactions: revoked (refunded) ones never count; subscriptions need a future expiry. */
+export function snapshotFromTransactions(transactions: Transaction[], now = Date.now()): PlusSnapshot {
   let lifetime = false;
   let expiresAt: number | null = null;
   for (const tx of transactions) {
     if (!tx.productIdentifier || !PLUS_PRODUCT_IDS.includes(tx.productIdentifier as PlusProductId)) continue;
+    if (isRevoked(tx)) continue;
     if (tx.productIdentifier === PLUS_PRODUCT_LIFETIME) {
       lifetime = true;
       continue;
     }
-    if (tx.isActive === false) continue;
-    const expiry = tx.expirationDate ? Date.parse(tx.expirationDate) : null;
+    const expiry = subscriptionExpiry(tx, now);
     if (expiry != null && (!expiresAt || expiry > expiresAt)) expiresAt = expiry;
-    else if (tx.isActive === true && !expiry) expiresAt = Date.now() + 31 * 24 * 60 * 60 * 1000;
   }
   return { lifetime, expiresAt };
 }
@@ -142,8 +160,31 @@ export async function purchasePlusProduct(productId: PlusProductId): Promise<Plu
   return { snapshot: refreshed, signedTransaction };
 }
 
+/**
+ * The only place restorePurchases() is called. Use it from explicit "Restore Purchases" buttons;
+ * launch, purchase, and foreground refreshes just read current entitlements.
+ */
 export async function restorePlusPurchases(): Promise<PlusSnapshot> {
+  if (Capacitor.isNativePlatform()) await NativePurchases.restorePurchases().catch(() => undefined);
   return refreshPlusFromStore();
+}
+
+/** Calls `onChange` when StoreKit reports a transaction change (renewal, refund, purchase elsewhere). Returns an unsubscribe. */
+export function onStoreTransactionUpdated(onChange: () => void): () => void {
+  if (!Capacitor.isNativePlatform()) return () => undefined;
+  let removed = false;
+  let handle: { remove: () => Promise<void> } | null = null;
+  void NativePurchases.addListener('transactionUpdated', () => onChange())
+    .then((h) => {
+      if (removed) void h.remove();
+      else handle = h;
+    })
+    .catch(() => undefined);
+  return () => {
+    removed = true;
+    if (handle) void handle.remove();
+    handle = null;
+  };
 }
 
 export async function openManageSubscriptions(): Promise<void> {

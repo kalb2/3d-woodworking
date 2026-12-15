@@ -9,6 +9,7 @@ import type { FurnitureObject } from '../../types/furniture';
 import { pairContact } from '../../joinery/joints';
 import { useJoinFlow } from '../../joinery/useJoinFlow';
 import { useSelectTip } from '../../utils/longPress';
+import { usePaywallStore } from '../../plus/usePaywallStore';
 import { useDescribeAvailable } from '../../ai/describeAvailable';
 import { useDescribeFlow } from '../../ai/useDescribeFlow';
 
@@ -41,6 +42,7 @@ export const GroupBar: React.FC = () => {
   const flowOpen = useBuiltInFlow((f) => Boolean(f.mode || f.focusWallId));
   const tipSeen = useSelectTip((t) => t.seen);
   const describeAvailable = useDescribeAvailable();
+  const paywallOpen = usePaywallStore((p) => p.open);
   const dismissTip = useSelectTip((t) => t.dismiss);
   const project = s.projects.find((p) => p.id === s.activeProjectId);
   if (!project || flowOpen) return null;
@@ -87,7 +89,7 @@ export const GroupBar: React.FC = () => {
   }
 
   // First time a part is selected: how to add more without a Select mode.
-  const tip = !tipSeen && count === 1 && !s.multiSelect ? (
+  const tip = !tipSeen && count === 1 && !s.multiSelect && !paywallOpen ? (
     <div className="measure-tip select-tip" data-testid="select-tip" role="note">
       <span>Tip: long-press another part to add it</span>
       <Btn label="Select more" testId="select-tip-more" onTap={() => { dismissTip(); if (!s.multiSelect) s.toggleMultiSelect(); }} />

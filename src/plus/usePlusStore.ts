@@ -23,6 +23,8 @@ interface PlusState {
   products: PlusProductQuote[];
   init: () => Promise<void>;
   refresh: () => Promise<void>;
+  /** Background re-read of StoreKit (foreground, transaction updates). Keeps the last state if the read fails. */
+  refreshQuietly: () => Promise<void>;
   buy: (productId: PlusProductId) => Promise<boolean>;
   restore: () => Promise<boolean>;
 }
@@ -50,7 +52,8 @@ export const usePlusStore = create<PlusState>((set, get) => ({
     try {
       const [products, local] = await Promise.all([
         loadStoreProducts().catch(() => [] as PlusProductQuote[]),
-        refreshPlusFromStore(),
+        // A failed read here only means "not known yet"; the next foreground refresh tries again.
+        refreshPlusFromStore().catch((): PlusSnapshot => ({ lifetime: false, expiresAt: null })),
       ]);
       const account = plusFromAccount(useAccountStore.getState().account);
       set({
@@ -79,6 +82,19 @@ export const usePlusStore = create<PlusState>((set, get) => ({
         loading: false,
         lastError: error instanceof Error ? error.message : 'Could not refresh purchases.',
       });
+    }
+  },
+
+  refreshQuietly: async () => {
+    const { initialized, purchasing, restoring } = get();
+    if (!initialized || purchasing || restoring) return;
+    try {
+      const local = await refreshPlusFromStore();
+      if (get().purchasing || get().restoring) return;
+      const account = plusFromAccount(useAccountStore.getState().account);
+      set({ local: mergeSnapshots(local, account) });
+    } catch {
+      // Keep the last known state; a failed read must not take Plus away.
     }
   },
 
