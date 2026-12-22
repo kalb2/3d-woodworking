@@ -406,7 +406,7 @@ export const HomeScreen: React.FC = () => {
               </div>
               <div style={{ textAlign: 'center' }}>
                 <div style={{ fontWeight: 700, fontSize: 16, color: 'var(--text-main)' }}>Create New Project</div>
-                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>Blank project with a starter box</div>
+                <div style={{ fontSize: 12, color: 'var(--text-muted)', marginTop: 4 }}>Quick-start a real build or start blank</div>
               </div>
             </div>
 

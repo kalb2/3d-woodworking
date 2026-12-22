@@ -1,5 +1,6 @@
 import React from 'react';
-import { Layers, FileSpreadsheet, X } from 'lucide-react';
+import { Layers, FileSpreadsheet, FileText, X } from 'lucide-react';
+import { saveMessage } from '../../native/fileExport';
 import { useProjectStore } from '../../state/useProjectStore';
 import { generateCutList, exportCutListCSV, cutListSections, lumberBuyList, panelText, projectHardware, sheetBuyList, type CutListItem, type CutListSection, type StickBuy } from '../../utils/exportUtils';
 import { formatLens, formatSmallLen } from '../../utils/lengthFormat';
@@ -248,6 +249,19 @@ export const CutListDrawer: React.FC<CutListDrawerProps> = ({ isOpen, onClose })
     }
     if (currentProject) exportCutListCSV(currentProject);
   });
+  const tapPlans = useReliableTap(() => {
+    if (!canExportCutList(workbenchPlusActive())) {
+      usePaywallStore.getState().show('cut_list_export');
+      return;
+    }
+    if (!currentProject) return;
+    void import('../../plans/exportPlans')
+      .then(({ exportBuildPlans }) => exportBuildPlans(currentProject))
+      .catch(() => 'failed' as const)
+      .then((result) => {
+        if (result === 'failed') window.alert(saveMessage(result, ''));
+      });
+  });
   const tapClose = useReliableTap(onClose);
   const devicePrices = usePriceStore((s) => s.device);
   const [editingPrices, setEditingPrices] = React.useState(false);
@@ -268,7 +282,7 @@ export const CutListDrawer: React.FC<CutListDrawerProps> = ({ isOpen, onClose })
     <div style={{
       position: 'fixed',
       inset: 0,
-      zIndex: 100,
+      zIndex: 240,
       background: 'rgba(0,0,0,0.75)',
       backdropFilter: 'blur(12px)',
       display: 'flex',
@@ -290,30 +304,36 @@ export const CutListDrawer: React.FC<CutListDrawerProps> = ({ isOpen, onClose })
         }}
       >
         {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <Layers size={24} color="#e09f3e" />
-            <div>
-              <h2 style={{ fontSize: 18, fontWeight: 700 }}>Cut list</h2>
-              <span style={{ fontSize: 12, color: '#475569' }}>{currentProject.name}</span>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, borderBottom: '1px solid rgba(15,23,42,0.1)', paddingBottom: 14 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+              <Layers size={22} color="#e09f3e" style={{ flexShrink: 0 }} />
+              <div style={{ minWidth: 0 }}>
+                <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Cut list</h2>
+                <span style={{ fontSize: 12, color: '#475569', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{currentProject.name}</span>
+              </div>
             </div>
-          </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <button type="button" className="glass-button active" data-testid="cut-export-csv" aria-label="Export cut list as CSV" style={{ whiteSpace: 'nowrap' }} onClick={tapExport} onPointerUp={tapExport}>
-              <FileSpreadsheet size={16} /> CSV
-            </button>
-
             <button
               type="button"
               className="glass-button"
               aria-label="Close cut list"
               onClick={tapClose}
               onPointerUp={tapClose}
-              style={{ padding: 6, minHeight: 'auto', minWidth: 'auto', borderRadius: '50%' }}
+              style={{ padding: '6px 10px', minHeight: 38, gap: 4, flexShrink: 0 }}
             >
-              <X size={18} />
+              <X size={16} /> Close
             </button>
+          </div>
+
+          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+            <button type="button" className="glass-button active" data-testid="cut-export-csv" aria-label="Export cut list as CSV" style={{ whiteSpace: 'nowrap', minHeight: 40 }} onClick={tapExport} onPointerUp={tapExport}>
+              <FileSpreadsheet size={16} /> CSV
+            </button>
+            {cutList.length > 0 && (
+              <button type="button" className="glass-button" data-testid="cut-export-plans" aria-label="Export build plans as PDF" style={{ whiteSpace: 'nowrap', minHeight: 40 }} onClick={tapPlans} onPointerUp={tapPlans}>
+                <FileText size={16} /> Plans PDF
+              </button>
+            )}
           </div>
         </div>
 

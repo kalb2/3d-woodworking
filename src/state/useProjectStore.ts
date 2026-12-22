@@ -221,6 +221,7 @@ interface ProjectState {
   replaceAllProjects: (projects: FurnitureProject[]) => void;
   saveCurrentProject: () => void;
   createProject: (name: string, unit?: LengthUnit) => void;
+  createProjectWithObjects: (name: string, unit: LengthUnit, objects: FurnitureObject[], joints?: Joint[]) => void;
   renameProject: (id: string, newName: string) => void;
   duplicateProject: (id: string) => void;
   deleteProject: (id: string) => void;
@@ -502,6 +503,47 @@ export const useProjectStore = create<ProjectState>((set, get) => {
       multiSelect: false,
       historyStack: [seedHistory([defaultCube])],
       historyIndex: 0
+    }));
+
+    get().saveCurrentProject();
+  },
+
+  createProjectWithObjects: (name: string, unit: LengthUnit, objects: FurnitureObject[], joints?: Joint[]) => {
+    const cleanObjects = objects.length > 0 ? objects : [{
+      id: newId('obj'),
+      name: 'Box',
+      shape: 'cube' as const,
+      dimensions: { length: 12, width: 12, height: 12 },
+      position: { x: 0, y: 6, z: 0 },
+      rotation: { x: 0, y: 0, z: 0 },
+      material: LIGHT_STARTING_WOOD,
+      visible: true,
+    }];
+    const cleanJoints = joints && joints.length > 0 ? joints : undefined;
+    const newProj: FurnitureProject = {
+      id: newId('proj'),
+      name: name.trim() || 'Untitled Project',
+      createdAt: Date.now(),
+      updatedAt: Date.now(),
+      unit,
+      objects: cleanObjects,
+      joints: cleanJoints,
+      snapSettings: defaultSnapSettings(),
+      showFloor: true,
+      floorOpacity: 0.4,
+      viewStyle: savedAppStyle(),
+    };
+    const firstSelectable = cleanObjects.find((o) => o.shape === 'group')?.id ?? cleanObjects[0]?.id ?? null;
+
+    set(state => ({
+      projects: [...state.projects, newProj],
+      activeProjectId: newProj.id,
+      selectedObjectId: firstSelectable,
+      selectedObjectIds: firstSelectable ? [firstSelectable] : [],
+      editingGroupId: null,
+      multiSelect: false,
+      historyStack: [seedHistory(cleanObjects, cleanJoints)],
+      historyIndex: 0,
     }));
 
     get().saveCurrentProject();
