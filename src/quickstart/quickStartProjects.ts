@@ -1,6 +1,7 @@
 import type { BuiltInTemplateId, FurnitureObject, FurnitureProject, Joint, LengthUnit, WoodMaterial, WoodSpecies } from '../types/furniture';
 import { PRESET_WOOD_MATERIALS } from '../utils/woodTextureGenerator';
 import { placeBuiltIn } from '../builtins/builtIns';
+import { shoppingHardware } from '../cost/hardwareList';
 import { cutListSections, generateCutList, lumberBuyList, projectHardware, sheetBuyList } from '../utils/exportUtils';
 import { stickFeet } from '../utils/stock';
 import { formatMoney, projectCost, resolvePrices, type PriceSettings } from '../cost/cost';
@@ -428,7 +429,7 @@ export function summarizeQuickStart(project: FurnitureProject, devicePrices?: Pr
   const hardware = projectHardware(project);
   const buys = lumberBuyList(sections);
   const sheetBuys = sheetBuyList(sections);
-  const cost = projectCost(sections, hardware, resolvePrices(devicePrices, project.prices));
+  const cost = projectCost(sections, shoppingHardware(project), resolvePrices(devicePrices, project.prices));
 
   const partCount = cutList.reduce((sum, item) => sum + item.quantity, 0);
   const stockLines: string[] = [];

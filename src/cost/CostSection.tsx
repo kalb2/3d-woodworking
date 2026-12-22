@@ -1,7 +1,7 @@
 import React from 'react';
 import { useReliableTap } from '../utils/reliableTap';
 import { costTotals } from '../utils/exportUtils';
-import { EXAMPLE_NOTE, formatMoney, type ProjectCost } from './cost';
+import { EXAMPLE_NOTE, formatMoney, hardwareShoppingList, type ProjectCost } from './cost';
 
 const muted: React.CSSProperties = { color: '#475569' };
 const qty = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
@@ -25,7 +25,7 @@ export const CostSection: React.FC<{ cost: ProjectCost; onEditPrices: () => void
         </button>
       </div>
       <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, fontSize: 14 }}>
-        {cost.lines.map((l, i) => (
+        {cost.lines.filter((l) => l.group !== 'Hardware').map((l, i) => (
           <li key={`${l.label}-${i}`} data-testid="cost-line" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 0' }}>
             <span>
               {l.label}
@@ -36,6 +36,12 @@ export const CostSection: React.FC<{ cost: ProjectCost; onEditPrices: () => void
             </span>
           </li>
         ))}
+        {cost.lines.some((l) => l.group === 'Hardware') && (
+          <li data-testid="cost-hardware" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 0' }}>
+            <span>Hardware<span style={muted}> · shopping list above</span></span>
+            <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatMoney(hardwareShoppingList(cost).subtotal)}</span>
+          </li>
+        )}
       </ul>
       <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', marginTop: 6, paddingTop: 6, fontSize: 14 }}>
         {costTotals(cost).map(([label, amount]) => (

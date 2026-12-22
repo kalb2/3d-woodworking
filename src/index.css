@@ -2264,6 +2264,11 @@ html, body, #root {
   padding: 16px 16px calc(16px + var(--keyboard-inset, 0px));
 }
 
+/* The paywall opens from inside sheets like the cut list (240), so it sits above them. */
+.new-project-backdrop.paywall-backdrop {
+  z-index: 260;
+}
+
 .new-project-card-sheet {
   width: min(440px, 100%);
   display: flex;

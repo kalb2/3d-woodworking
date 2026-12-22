@@ -1,4 +1,5 @@
 import type { WoodMaterial } from '../types/furniture';
+import { cutSequence } from './cutSequence';
 
 /** How a part is bought: from 4×8 sheets, as lumber by the board foot, or not wood stock at all. */
 export type StockKind = 'sheet' | 'lumber' | 'other';
@@ -114,6 +115,8 @@ export interface SheetLayout {
 }
 
 export interface SheetNest {
+  /** Saw kerf left between panels (inches). */
+  kerf: number;
   /** 4×8 sheets needed for the parts that fit. */
   sheets: number;
   /** Parts too big for one sheet (listed, not nested). */
@@ -187,6 +190,54 @@ const SORTS: Array<(a: Piece, b: Piece) => number> = [
 ];
 
 /**
+ * Strip packing: each band is ripped across the whole sheet, as wide as its
+ * first panel, and filled left to right with crosscuts. A panel joins the
+ * first band it fits (no taller than the band), else starts a new one.
+ */
+function strips(pieces: Piece[], sheet: { length: number; width: number }, kerf: number) {
+  type Band = { y: number; h: number; x: number };
+  const sheets: { free: SheetRect[]; panels: PlacedPanel[]; bands: Band[]; y: number }[] = [];
+  const W = sheet.length + kerf, H = sheet.width + kerf;
+  for (const pc of pieces) {
+    const turns = (pc.turn ? [false, true] : [false])
+      .map((rotated) => ({ rotated, w: (rotated ? pc.width : pc.length) + kerf, h: (rotated ? pc.length : pc.width) + kerf }))
+      .filter((t) => t.w <= W + 1e-6 && t.h <= H + 1e-6)
+      .sort((a, b) => a.h - b.h);
+    let placed = false;
+    const place = (sh: (typeof sheets)[number], band: Band, t: (typeof turns)[number]) => {
+      // The part's own numbers, not t.w - kerf: adding and removing the kerf drifts.
+      sh.panels.push({ x: band.x, y: band.y, w: t.rotated ? pc.width : pc.length, h: t.rotated ? pc.length : pc.width, name: pc.name, length: pc.length, width: pc.width, rotated: t.rotated });
+      // The strip of band under a shorter panel is left over.
+      if (band.h - t.h > 1e-6) sh.free.push({ x: band.x, y: band.y + t.h, w: t.w - kerf, h: band.h - t.h - kerf });
+      band.x += t.w;
+      placed = true;
+    };
+    for (const sh of sheets) {
+      for (const band of sh.bands) {
+        const t = turns.find((c) => c.h <= band.h + 1e-6 && band.x + c.w <= W + 1e-6);
+        if (t) { place(sh, band, t); break; }
+      }
+      if (!placed) {
+        const t = turns.find((c) => sh.y + c.h <= H + 1e-6);
+        if (t) { const band = { y: sh.y, h: t.h, x: 0 }; sh.bands.push(band); sh.y += t.h; place(sh, band, t); }
+      }
+      if (placed) break;
+    }
+    if (!placed && turns.length) {
+      const band = { y: 0, h: turns[0].h, x: 0 };
+      const sh = { free: [] as SheetRect[], panels: [] as PlacedPanel[], bands: [band], y: turns[0].h };
+      sheets.push(sh);
+      place(sh, band, turns[0]);
+    }
+  }
+  for (const sh of sheets) {
+    for (const b of sh.bands) if (W - b.x > 1e-6) sh.free.push({ x: b.x, y: b.y, w: W - b.x - kerf, h: b.h - kerf });
+    if (H - sh.y > 1e-6) sh.free.push({ x: 0, y: sh.y, w: sheet.length, h: H - sh.y - kerf });
+  }
+  return sheets;
+}
+
+/**
  * Nest panels on 4×8 sheets with a saw kerf (guillotine cuts, see above). It
  * tries four sort orders (area, longest side, width, length) and both split
  * rules, and keeps the layout with the fewest sheets; ties go to the one whose
@@ -212,12 +263,18 @@ export function nestSheets(parts: SheetPart[], grain: boolean, sheet = SHEET, ke
   const area = pieces.reduce((n, pc) => n + pc.length * pc.width, 0);
   let best: ReturnType<typeof guillotine> = [];
   if (pieces.length) {
-    let bestLast = Infinity;
-    for (const sort of SORTS) for (const splitShorter of [true, false]) {
-      const run = guillotine([...pieces].sort(sort), splitShorter, sheet, kerf);
+    let bestLast = Infinity, bestCuts = Infinity;
+    const consider = (run: ReturnType<typeof guillotine>) => {
       const last = run[run.length - 1].panels.reduce((n, pn) => n + pn.w * pn.h, 0);
-      if (!best.length || run.length < best.length || (run.length === best.length && last < bestLast - 1e-6)) { best = run; bestLast = last; }
-    }
+      if (best.length && (run.length > best.length || (run.length === best.length && last > bestLast + 1e-6))) return;
+      // Same sheets and same leftover: the layout with fewer trips through the saw wins.
+      const cuts = run.reduce((n, s) => n + (cutSequence(s, kerf, sheet)?.length ?? 1e6), 0);
+      const better = !best.length || run.length < best.length || last < bestLast - 1e-6 || cuts < bestCuts;
+      if (better) { best = run; bestLast = last; bestCuts = cuts; }
+    };
+    for (const sort of SORTS) for (const splitShorter of [true, false]) consider(guillotine([...pieces].sort(sort), splitShorter, sheet, kerf));
+    // Rip-first strips: rip the sheet into bands, then crosscut each band.
+    for (const sort of SORTS) consider(strips([...pieces].sort(sort), sheet, kerf));
   }
   const layouts: SheetLayout[] = best.map((sh) => ({
     panels: [...sh.panels].sort((a, b) => a.y - b.y || a.x - b.x),
@@ -226,7 +283,7 @@ export function nestSheets(parts: SheetPart[], grain: boolean, sheet = SHEET, ke
       .filter((r) => r.w >= MIN_OFFCUT && r.h >= MIN_OFFCUT),
     used: sh.panels.reduce((n, pn) => n + pn.w * pn.h, 0) / sheetArea,
   }));
-  return { sheets: layouts.length, oversize: oversizeParts.length, yield: layouts.length ? area / (layouts.length * sheetArea) : 0, layouts, oversizeParts };
+  return { kerf, sheets: layouts.length, oversize: oversizeParts.length, yield: layouts.length ? area / (layouts.length * sheetArea) : 0, layouts, oversizeParts };
 }
 
 /** '2.4' / '12' — board feet to one decimal. */

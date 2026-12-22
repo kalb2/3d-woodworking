@@ -11,6 +11,8 @@ import { builtInHardware } from '../builtins/builtIns';
 import { saveFile, type SaveResult } from '../native/fileExport';
 import { EXAMPLE_NOTE, FLAT_LABEL, cents, projectCost, sanitizePrices, type ProjectCost, type ResolvedPrices } from '../cost/cost';
 import { pricesFor } from '../cost/usePriceStore';
+import { shoppingHardware } from '../cost/hardwareList';
+import { sawKerf } from './shopPrefs';
 import { newId } from './ids';
 export type { HardwareItem } from '../joinery/joints';
 
@@ -186,7 +188,7 @@ function stickBuyText(profile: string, plan: StickPlan): string {
 }
 
 /** Pack a lumber section's dimensional parts onto stock sticks, one plan per profile. */
-function sectionSticks(items: CutListItem[]): StickBuy[] {
+function sectionSticks(items: CutListItem[], kerf: number): StickBuy[] {
   const byProfile = new Map<string, { order: number; lengths: number[]; material: string }>();
   for (const it of items) {
     if (!dimensionalNominal({ species: it.species }, it.thicknessIn, it.widthIn)) continue;
@@ -196,7 +198,7 @@ function sectionSticks(items: CutListItem[]): StickBuy[] {
     byProfile.set(label, g);
   }
   return [...byProfile].sort((a, b) => a[1].order - b[1].order).map(([profile, g]) => {
-    const plan = planSticks(g.lengths);
+    const plan = planSticks(g.lengths, undefined, kerf);
     return { ...plan, profile, material: g.material, text: stickBuyText(profile, plan) };
   });
 }
@@ -220,7 +222,7 @@ export function lumberBuyList(sections: CutListSection[]): StickBuy[] {
 const itemBoardFeet = (it: CutListItem) => lumberBoardFeet({ species: it.species }, it.lengthIn, it.widthIn, it.thicknessIn);
 
 /** Cut list rows as buying sections: each sheet material + thickness, each lumber species, then other. */
-export function cutListSections(items: CutListItem[], unit: FurnitureProject['unit']): CutListSection[] {
+export function cutListSections(items: CutListItem[], unit: FurnitureProject['unit'], kerf: number = sawKerf()): CutListSection[] {
   const sections: CutListSection[] = [];
   for (const it of items) {
     const title = it.kind === 'sheet' ? `${it.material} · ${formatCutSize(it.thicknessIn, unit)}` : it.material;
@@ -234,6 +236,8 @@ export function cutListSections(items: CutListItem[], unit: FurnitureProject['un
       const nest = nestSheets(
         s.items.map((it) => ({ name: it.name, length: it.lengthIn, width: it.widthIn, quantity: it.quantity })),
         sheetHasGrain({ species: s.items[0].species ?? 'plywood' }),
+        undefined,
+        kerf,
       );
       s.sheets = nest;
       const parts = [`${nest.sheets} ${nest.sheets === 1 ? 'sheet' : 'sheets'} (4×8)`];
@@ -245,7 +249,7 @@ export function cutListSections(items: CutListItem[], unit: FurnitureProject['un
       s.boardFeet = bf;
       const stock = new Map(s.items.map((it) => { const st = lumberStock({ species: it.species }, it.widthIn, it.thicknessIn); return [st.label, st.order] as const; }));
       const labels = [...stock].sort((x, y) => x[1] - y[1]).map(([label]) => label);
-      const sticks = sectionSticks(s.items);
+      const sticks = sectionSticks(s.items, kerf);
       if (sticks.length) s.sticks = sticks;
       // All dimensional: the stick count is what to buy. Otherwise add waste on the board feet.
       const allSticks = s.items.every((it) => dimensionalNominal({ species: it.species }, it.thicknessIn, it.widthIn));
@@ -271,7 +275,7 @@ export function downloadFile(filename: string, content: string, contentType: str
 
 /** The project's buy list priced (sections and hardware as the cut list shows them). */
 export function costOf(project: FurnitureProject, prices: ResolvedPrices = pricesFor(project), sections = cutListSections(generateCutList(project), project.unit)): ProjectCost {
-  return projectCost(sections, projectHardware(project), prices);
+  return projectCost(sections, shoppingHardware(project), prices);
 }
 
 /** The extras and total under the lines, as [label, amount] rows (zero extras left out). */
@@ -327,7 +331,7 @@ export function cutListCSV(project: FurnitureProject, prices: ResolvedPrices = p
       for (const o of s.sheets.oversizeParts) csv += `${q(`${s.title} · too big for a sheet`)},"",${q(panelText(o, project.unit))},""\n`;
     }
   }
-  const hardware = projectHardware(project);
+  const hardware = shoppingHardware(project);
   if (hardware.length) {
     csv += '\nHardware,Quantity\n';
     for (const h of hardware) csv += `${q(h.name)},${h.quantity}\n`;

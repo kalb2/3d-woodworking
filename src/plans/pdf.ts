@@ -1,14 +1,19 @@
 import { jsPDF } from 'jspdf';
 import type { FurnitureObject, FurnitureProject, LengthUnit } from '../types/furniture';
-import { costOf, costTotals, cutListSections, lumberBuyList, projectHardware, sheetBuyList, type CutListSection } from '../utils/exportUtils';
-import { EXAMPLE_NOTE, formatMoney, type ResolvedPrices } from '../cost/cost';
+import { costOf, costTotals, cutListSections, lumberBuyList, sheetBuyList, type CutListSection } from '../utils/exportUtils';
+import { EXAMPLE_NOTE, buyText, formatMoney, hardwareShoppingList, type ResolvedPrices } from '../cost/cost';
+import { cutSequence, cutText } from '../utils/cutSequence';
+import { kerfLabel, sawKerf } from '../utils/shopPrefs';
+import { stepDiagram, type StepDiagram } from './assemblyDiagram';
 import { pricesFor } from '../cost/usePriceStore';
-import { END_TRIM, KERF, stickFeet, type SheetLayout } from '../utils/stock';
+import { END_TRIM, stickFeet, type SheetLayout } from '../utils/stock';
 import { assemblySteps, type Step } from './assembly';
 import { dim, dimBare, niceScale, overallSize, partSize, planDate } from './format';
 import { explodeOffsets, isoParts, levelLines, orthoView, pieceBox, planParts, type Bounds2, type IsoPart, type OrthoView, type P2 } from './geometry';
-import { PAPER, MARGIN, contentBox, paginate, stackRows, stickSegments, type PaperSize } from './layout';
+import { PAPER, MARGIN, contentBox, paginate, placeBalloons, stackRows, stickSegments, type PaperSize } from './layout';
 import { faceDrawing, finishText, grainText, groupParts, handedNote, partNumbers, type DimSpec, type FaceDrawing, type PartGroup } from './parts';
+
+export { placeBalloons };
 
 export interface PlanOptions {
   paper?: PaperSize;
@@ -275,26 +280,6 @@ function viewsPage(pen: Pen, project: FurnitureProject, parts: FurnitureObject[]
   pen.dimH(x0, x0 + W * s, yTop - 14, f(W), yTop);
   pen.dimV(yTop, topBottom, x0 - 20, f(D), x0);
   label('TOP', x0 + (W * s) / 2, topBottom + 14);
-}
-
-/** Balloons around an exploded drawing: pushed outward from the center, nudged until they don't overlap. */
-export function placeBalloons(anchors: Array<{ n: number; at: P2 }>, center: P2, frame: { x: number; y: number; w: number; h: number }, r = 7, reach = 26): Array<{ n: number; at: P2; ball: P2 }> {
-  const placed: Array<{ n: number; at: P2; ball: P2 }> = [];
-  for (const a of anchors) {
-    let ang = Math.atan2(a.at[1] - center[1], a.at[0] - center[0]);
-    if (!Number.isFinite(ang) || (a.at[0] === center[0] && a.at[1] === center[1])) ang = -Math.PI / 2;
-    let best: P2 | null = null;
-    for (let k = 0; k < 36 && !best; k++) {
-      const t = ang + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 18);
-      for (const d of [reach, reach * 1.6, reach * 2.2]) {
-        const p: P2 = [a.at[0] + Math.cos(t) * d, a.at[1] + Math.sin(t) * d];
-        const inFrame = p[0] - r >= frame.x && p[0] + r <= frame.x + frame.w && p[1] - r >= frame.y && p[1] + r <= frame.y + frame.h;
-        if (inFrame && placed.every((q) => Math.hypot(q.ball[0] - p[0], q.ball[1] - p[1]) > 2 * r + 2)) { best = p; break; }
-      }
-    }
-    placed.push({ ...a, ball: best ?? [a.at[0], a.at[1] - reach] });
-  }
-  return placed;
 }
 
 function explodedPage(pen: Pen, project: FurnitureProject, parts: FurnitureObject[], groups: PartGroup[], pages: PlanPage[]) {
@@ -567,7 +552,7 @@ function buyPages(pen: Pen, project: FurnitureProject, sections: CutListSection[
         const bx = cb.x + 70, by = y;
         pen.font(7.5, 'normal', MUTED); pen.text(`#${i + 1} · ${stickFeet(st.length)}`, cb.x, by + 8);
         pen.stroke(INK, 0.6); pen.fill(1); pen.doc.rect(bx, by, barW, 12, 'S');
-        for (const [a, c] of stickSegments(st.cuts, KERF, END_TRIM)) {
+        for (const [a, c] of stickSegments(st.cuts, sawKerf(), END_TRIM)) {
           pen.fill(0.88); pen.stroke(INK, 0.5); pen.doc.rect(bx + a * s, by, (c - a) * s, 12, 'FD');
           pen.font(6.5, 'normal', INK);
           const lab = dimBare(c - a, unit);
@@ -580,27 +565,41 @@ function buyPages(pen: Pen, project: FurnitureProject, sections: CutListSection[
       y += 6;
     }
   }
-  const hardware = projectHardware(project);
-  if (hardware.length) {
-    heading('Hardware');
-    for (const h of hardware) {
-      room(13);
-      pen.font(9, 'normal', INK); pen.text(h.name, cb.x, y);
-      pen.text(`×${h.quantity}`, cb.x + 300, y, { align: 'right' });
-      y += 13;
-    }
-  }
   const cost = costOf(project, prices, sections);
+  const { aisles, subtotal } = hardwareShoppingList(cost);
+  if (aisles.length) {
+    heading('Hardware shopping list');
+    const right = cb.x + cb.w;
+    for (const { aisle, lines } of aisles) {
+      room(36);
+      pen.font(7.5, 'bold', MUTED); pen.text(aisle.toUpperCase(), cb.x, y);
+      y += 12;
+      for (const l of lines) {
+        room(24);
+        pen.font(9, 'bold', INK); pen.text(l.label, cb.x, y);
+        pen.font(9, 'normal', l.total == null ? MUTED : INK); pen.text(l.total == null ? 'no price' : formatMoney(l.total), right, y, { align: 'right' });
+        pen.font(8, 'normal', MUTED);
+        pen.text(`${buyText(l)}${l.unitPrice != null ? ` at ${formatMoney(l.unitPrice)}` : ''}${l.note ? ` · ${l.note}` : ''}`, cb.x, y + 10);
+        y += 24;
+      }
+    }
+    room(14);
+    pen.font(9, 'bold', INK); pen.text('Hardware', cb.x, y); pen.text(formatMoney(subtotal), right, y, { align: 'right' });
+    y += 14;
+  }
   if (cost.lines.length) {
     y += 8;
     heading('Estimated cost');
     const right = cb.x + cb.w;
     const qty = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
-    for (const l of cost.lines) {
+    // Hardware is itemized above: one line here keeps the total easy to check.
+    const stock = cost.lines.filter((l) => l.group !== 'Hardware');
+    const hw: typeof stock = aisles.length ? [{ group: 'Hardware', key: null, label: 'Hardware (shopping list above)', quantity: 1, unit: 'list', unitPrice: null, total: subtotal, example: false }] : [];
+    for (const l of [...stock, ...hw]) {
       room(13);
       pen.font(9, 'normal', INK); pen.text(l.label, cb.x, y);
       pen.font(9, 'normal', MUTED);
-      pen.text(`${qty(l.quantity)} ${l.unit}${l.unitPrice != null ? ` × ${formatMoney(l.unitPrice)}` : ''}`, right - 90, y, { align: 'right' });
+      if (l.unit !== 'list') pen.text(`${qty(l.quantity)} ${l.unit}${l.unitPrice != null ? ` × ${formatMoney(l.unitPrice)}` : ''}`, right - 90, y, { align: 'right' });
       pen.font(9, 'normal', l.total == null ? MUTED : INK); pen.text(l.total == null ? 'no price' : formatMoney(l.total), right, y, { align: 'right' });
       y += 13;
     }
@@ -615,7 +614,7 @@ function buyPages(pen: Pen, project: FurnitureProject, sections: CutListSection[
     const notes = [cost.anyExample ? EXAMPLE_NOTE : '', cost.unpriced ? `${cost.unpriced} ${cost.unpriced === 1 ? 'line has' : 'lines have'} no price and ${cost.unpriced === 1 ? 'is' : 'are'} left out.` : ''].filter(Boolean).join(' ');
     if (notes) { room(12); pen.font(8, 'italic', MUTED); pen.text(notes, cb.x, y); y += 12; }
   }
-  if (!buy.length && !hardware.length) { pen.font(9, 'normal', MUTED); pen.text('Nothing to buy: the project has no stock parts yet.', cb.x, y); }
+  if (!buy.length && !aisles.length) { pen.font(9, 'normal', MUTED); pen.text('Nothing to buy: the project has no stock parts yet.', cb.x, y); }
 }
 
 function sheetDiagram(pen: Pen, unit: LengthUnit, layout: SheetLayout, x: number, y: number, w: number, grain: boolean) {
@@ -662,83 +661,121 @@ function sheetPages(pen: Pen, project: FurnitureProject, sections: CutListSectio
   const unit = project.unit;
   const secs = sheetBuyList(sections).filter((s) => s.sheets.layouts.length || s.sheets.oversize);
   if (!secs.length) return;
-  const blocks = secs.flatMap((s) => s.sheets.layouts.map((l, i) => ({ s, l, i, n: s.sheets.layouts.length })));
   const cb0 = contentBox(pen.paper);
   const w = cb0.w - 20;
-  const blockH = 48 * (w / 96) + 58;
-  const pagesIdx = paginate(blocks.map(() => blockH), cb0.h, 14);
+  const drawingH = 48 * (w / 96);
+  const colW = cb0.w / 2;
+  const blocks = secs.flatMap((s) => s.sheets.layouts.map((l, i) => {
+    const cuts = (cutSequence(l, s.sheets.kerf) ?? []).map((c, k) => `${k + 1}. ${cutText(c, (n) => dim(n, unit))}`);
+    return { s, l, i, n: s.sheets.layouts.length, cuts, h: drawingH + 40 + (cuts.length ? 16 + Math.ceil(cuts.length / 2) * 10 : 0) };
+  }));
+  // A sheet with more cuts than fit on a page gets its own page and keeps going on the next.
+  const pagesIdx = paginate(blocks.map((b) => Math.min(b.h, cb0.h)), cb0.h, 14);
+  let cb = cb0, y = 0;
   for (const idx of pagesIdx) {
-    const cb = newPage(pen, project, 'Sheet layouts', pages);
-    let y = cb.y + 4;
+    cb = newPage(pen, project, 'Sheet layouts', pages);
+    y = cb.y + 4;
     for (const k of idx) {
       const b = blocks[k];
+      const grain = b.s.items[0]?.species === 'plywood';
       pen.font(9.5, 'bold', INK); pen.text(`${b.s.title} — sheet ${b.i + 1} of ${b.n}`, cb.x, y + 6);
       pen.font(8, 'normal', MUTED);
-      pen.text(`${Math.round(b.l.used * 100)}% used · 4×8 · 1/8" kerf · ${b.s.items[0]?.species === 'plywood' ? 'face grain runs the 8 ft way' : 'no grain'}`, cb.x + cb.w, y + 6, { align: 'right' });
-      sheetDiagram(pen, unit, b.l, cb.x + 20, y + 16, w, b.s.items[0]?.species === 'plywood');
-      y += blockH + 14;
+      pen.text(`${Math.round(b.l.used * 100)}% used · ${100 - Math.round(b.l.used * 100)}% waste · 4×8 · ${kerfLabel(b.s.sheets.kerf)} kerf · ${grain ? 'face grain runs the 8 ft way' : 'no grain'}`, cb.x + cb.w, y + 6, { align: 'right' });
+      sheetDiagram(pen, unit, b.l, cb.x + 20, y + 16, w, grain);
+      y += drawingH + 30;
+      if (b.cuts.length) {
+        pen.font(7.5, 'bold', MUTED); pen.text('CUT ORDER', cb.x, y);
+        y += 11;
+        const rows = Math.ceil(b.cuts.length / 2);
+        for (let r = 0; r < rows; r++) {
+          if (y > cb.y + cb.h - 4) { cb = newPage(pen, project, 'Sheet layouts', pages); y = cb.y + 10; }
+          pen.font(7.5, 'normal', INK);
+          pen.text(b.cuts[r], cb.x, y);
+          if (b.cuts[r + rows]) pen.text(b.cuts[r + rows], cb.x + colW, y);
+          y += 10;
+        }
+      }
+      y += 24;
     }
-    const over = secs.flatMap((s) => s.sheets.oversizeParts.map((o) => `${s.title}: ${o.name ?? 'part'} ${dim(o.length, unit)} × ${dim(o.width, unit)} is bigger than a sheet`));
-    if (over.length && idx === pagesIdx[pagesIdx.length - 1]) {
-      pen.font(8, 'normal', MUTED);
-      over.forEach((t, i) => pen.text(t, cb.x, cb.y + cb.h - 10 - (over.length - 1 - i) * 11));
-    }
+  }
+  const over = secs.flatMap((s) => s.sheets.oversizeParts.map((o) => `${s.title}: ${o.name ?? 'part'} ${dim(o.length, unit)} × ${dim(o.width, unit)} is bigger than a sheet`));
+  if (!over.length) return;
+  if (!pagesIdx.length || y + over.length * 11 > cb.y + cb.h) { cb = newPage(pen, project, 'Sheet layouts', pages); y = cb.y + 10; }
+  pen.font(8, 'normal', MUTED);
+  over.forEach((t, i) => pen.text(t, cb.x, y + i * 11));
+}
+
+/** A step's exploded drawing as vectors: built parts grey, this step's parts amber with arrows home. */
+function drawStep(pen: Pen, d: StepDiagram, x: number, y: number) {
+  const at = (p: P2): P2 => [x + p[0], y + p[1]];
+  for (const f of d.faces) {
+    pen.stroke(f.isNew ? [124, 45, 18] : LIGHT, f.isNew ? 0.55 : 0.4);
+    pen.fill(f.isNew ? [Math.round(f.shade * 250), Math.round(f.shade * 205), Math.round(f.shade * 130)] : f.shade * 0.91);
+    pen.poly(f.pts.map(at), 'FD');
+  }
+  for (const a of d.arrows) {
+    const from = at(a.from), to = at(a.to);
+    pen.stroke(ACCENT, 0.7, [3, 2]); pen.doc.line(from[0], from[1], to[0], to[1]);
+    pen.stroke(INK, 0.6);
+    if (Math.hypot(to[0] - from[0], to[1] - from[1]) > 6) pen.arrow(to[0], to[1], to[0] - from[0], to[1] - from[1]);
+  }
+  for (const b of d.balloons) {
+    const p = at(b.at), ball = at(b.ball);
+    pen.stroke(INK, 0.4); pen.doc.line(p[0], p[1], ball[0], ball[1]);
+    pen.balloon(ball[0], ball[1], b.n);
   }
 }
 
-function stepHeight(pen: Pen, st: Step, w: number): number {
-  pen.font(8.5, 'normal');
-  const joints = st.joints.reduce((n, j) => n + pen.wrap(`• ${j}`, w).length, 0);
-  const lines = pen.wrap(st.hint, w).length + 1 + Math.ceil(st.parts.length / 2) + joints + (st.hardware?.length ?? 0) + (st.joints.length ? 1 : 0) + (st.hardware?.length ? 1 : 0);
-  return 24 + lines * 11;
+const DIAGRAM_H = 220;
+
+type StepLine = { text: string; style: 'normal' | 'bold' | 'italic'; color: RGB };
+
+/** The text under a step's drawing, already wrapped. */
+function stepLines(pen: Pen, st: Step, groups: PartGroup[], unit: LengthUnit, w: number) {
+  const out: StepLine[] = [];
+  const add = (text: string, style: StepLine['style'] = 'normal', color: RGB = INK) => {
+    pen.font(8.5, style, color);
+    for (const t of pen.wrap(text, w)) out.push({ text: t, style, color });
+  };
+  add(st.hint, 'italic', MUTED);
+  for (const g of groups) {
+    const here = st.parts.filter((p) => p.no === g.no);
+    if (here.length) add(`#${g.no} ${here.length === 1 ? here[0].name : g.item.name}${here.length > 1 ? ` ×${here.length}` : ''} · ${partSize(g.item.lengthIn, g.item.widthIn, g.item.thicknessIn, unit)}`);
+  }
+  const fixings = [...st.joints, ...(st.fasteners ?? []), ...(st.hardware ?? [])];
+  if (fixings.length) add('FASTEN WITH', 'bold', MUTED);
+  for (const f of fixings) add(`• ${f}`);
+  return out;
 }
 
-function assemblyPages(pen: Pen, project: FurnitureProject, steps: Step[], pages: PlanPage[]) {
-  const cb0 = contentBox(pen.paper);
-  const tw = cb0.w - 34;
-  const heights = steps.map((st) => stepHeight(pen, st, tw));
-  const note = 34;
-  const layout = paginate([note, ...heights], cb0.h, 10);
-  for (const idx of layout) {
-    const cb = newPage(pen, project, 'Assembly', pages);
-    let y = cb.y + 4;
-    for (const k of idx) {
-      if (k === 0) {
-        pen.font(8.5, 'italic', MUTED);
-        pen.wrap('A suggested order, worked out from the joints and how the parts sit. Change it to suit your clamps and shop; dry-fit each step before glue.', cb.w).forEach((t, i) => pen.text(t, cb.x, y + 6 + i * 11));
-        y += note + 10;
-        continue;
-      }
-      const st = steps[k - 1];
-      const x = cb.x + 34;
-      pen.stroke(ACCENT, 0.8); pen.fill(ACCENT); pen.doc.circle(cb.x + 11, y + 6, 10, 'F');
-      pen.font(10, 'bold', [255, 255, 255]); pen.text(String(st.n), cb.x + 11, y + 9.5, { align: 'center' });
-      pen.font(11, 'bold', INK); pen.text(st.title, x, y + 10);
-      let ly = y + 24;
-      pen.font(8.5, 'italic', MUTED);
-      for (const t of pen.wrap(st.hint, tw)) { pen.text(t, x, ly); ly += 11; }
-      ly += 2;
-      pen.font(8.5, 'normal', INK);
-      const names = st.parts.map((p) => `${p.no !== undefined ? `#${p.no} ` : ''}${p.name}`);
-      for (let i = 0; i < names.length; i += 2) {
-        pen.text(names[i], x, ly);
-        if (names[i + 1]) pen.text(names[i + 1], x + tw / 2, ly);
-        ly += 11;
-      }
-      if (st.joints.length) {
-        pen.font(7.5, 'bold', MUTED); pen.text('JOINTS', x, ly + 2); ly += 13;
-        pen.font(8.5, 'normal', INK);
-        for (const j of st.joints) pen.wrap(`• ${j}`, tw).forEach((t, i) => { pen.text(i ? `  ${t}` : t, x, ly); ly += 11; });
-      }
-      if (st.hardware?.length) {
-        pen.font(7.5, 'bold', MUTED); pen.text('HARDWARE', x, ly + 2); ly += 13;
-        pen.font(8.5, 'normal', INK);
-        for (const h of st.hardware) { pen.text(`• ${h}`, x, ly); ly += 11; }
-      }
-      y += heights[k - 1] + 10;
-      pen.stroke(RULE, 0.4); pen.doc.line(cb.x, y - 6, cb.x + cb.w, y - 6);
+function assemblyPages(pen: Pen, project: FurnitureProject, steps: Step[], groups: PartGroup[], pages: PlanPage[]) {
+  if (!steps.length) return;
+  let cb = newPage(pen, project, 'Assembly', pages);
+  pen.font(8.5, 'italic', MUTED);
+  pen.text('A suggested order from the part names, positions and joints. Dry-fit the whole piece before any glue.', cb.x, cb.y + 6);
+  let y = cb.y + 22;
+  const next = () => { cb = newPage(pen, project, 'Assembly', pages); y = cb.y + 4; };
+  steps.forEach((st, index) => {
+    const lines = stepLines(pen, st, groups, project.unit, cb.w);
+    // Keep the title and drawing together; long part lists may run on to the next page.
+    const whole = 22 + DIAGRAM_H + lines.length * 11 + 16;
+    const least = 22 + DIAGRAM_H + 40;
+    if (y + Math.min(whole, cb.h) > cb.y + cb.h && (whole <= cb.h || y + least > cb.y + cb.h)) next();
+    pen.stroke(ACCENT, 0.8); pen.fill(ACCENT); pen.doc.circle(cb.x + 10, y + 7, 10, 'F');
+    pen.font(10, 'bold', [255, 255, 255]); pen.text(String(st.n), cb.x + 10, y + 10.5, { align: 'center' });
+    pen.font(11, 'bold', INK); pen.text(st.title, cb.x + 28, y + 11);
+    pen.font(8, 'normal', MUTED); pen.text(`Step ${st.n} of ${steps.length}`, cb.x + cb.w, y + 11, { align: 'right' });
+    y += 22;
+    drawStep(pen, stepDiagram(project, steps, index, { width: cb.w, height: DIAGRAM_H }), cb.x, y);
+    y += DIAGRAM_H + 8;
+    for (const l of lines) {
+      if (y + 11 > cb.y + cb.h) next();
+      pen.font(8.5, l.style, l.color); pen.text(l.text, cb.x, y);
+      y += 11;
     }
-  }
+    y += 8;
+    if (y < cb.y + cb.h) { pen.stroke(RULE, 0.4); pen.doc.line(cb.x, y - 6, cb.x + cb.w, y - 6); y += 4; }
+  });
 }
 
 function footers(pen: Pen, opts: PlanOptions) {
@@ -771,7 +808,7 @@ export function buildPlansPdf(project: FurnitureProject, opts: PlanOptions = {})
     const end = cutListPages(pen, project, groups, pages);
     buyPages(pen, project, sections, pages, end, opts.prices);
     sheetPages(pen, project, sections, pages);
-    assemblyPages(pen, project, assemblySteps(project, partNumbers(groups)), pages);
+    assemblyPages(pen, project, assemblySteps(project, partNumbers(groups)), groups, pages);
   }
   coverPage(pen, project, parts, groups, sections, pages, opts);
   footers(pen, opts);

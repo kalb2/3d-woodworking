@@ -2,7 +2,7 @@ import React from 'react';
 import { Layers, FileSpreadsheet, FileText, X } from 'lucide-react';
 import { saveMessage } from '../../native/fileExport';
 import { useProjectStore } from '../../state/useProjectStore';
-import { generateCutList, exportCutListCSV, cutListSections, lumberBuyList, panelText, projectHardware, sheetBuyList, type CutListItem, type CutListSection, type StickBuy } from '../../utils/exportUtils';
+import { generateCutList, exportCutListCSV, cutListSections, lumberBuyList, panelText, sheetBuyList, type CutListItem, type CutListSection, type StickBuy } from '../../utils/exportUtils';
 import { formatLens, formatSmallLen } from '../../utils/lengthFormat';
 import { END_TRIM, LUMBER_WASTE, SHEET, sheetHasGrain, stickFeet, type SheetLayout, type SheetNest } from '../../utils/stock';
 import { useReliableTap } from '../../utils/reliableTap';
@@ -11,9 +11,14 @@ import { CostSection } from '../../cost/CostSection';
 import { PriceSheet } from '../../cost/PriceSheet';
 import { projectCost, resolvePrices } from '../../cost/cost';
 import { usePriceStore } from '../../cost/usePriceStore';
-import { canExportCutList, canViewSheetLayout } from '../../plus/entitlements';
+import { canExportCutList, canViewAssemblyGuide, canViewSheetLayout } from '../../plus/entitlements';
+import { HardwareList } from '../../cost/HardwareList';
+import { shoppingHardware } from '../../cost/hardwareList';
+import { AssemblyView } from '../../plans/AssemblyView';
+import { cutSequence, cutText } from '../../utils/cutSequence';
+import { KERF_CHOICES, kerfLabel, useShopPrefs } from '../../utils/shopPrefs';
 import { usePaywallStore } from '../../plus/usePaywallStore';
-import { workbenchPlusActive } from '../../plus/usePlusStore';
+import { usePlusStore, workbenchPlusActive } from '../../plus/usePlusStore';
 
 interface CutListDrawerProps {
   isOpen: boolean;
@@ -121,6 +126,26 @@ function panelLabel(name: string, l: string, w: string, pw: number, ph: number):
   return tiers.find((t) => ph >= t.fs * (t.lines.length * 1.2 + 0.3) && t.lines.every((line) => fits(line, pw, t.fs))) ?? null;
 }
 
+/** The saw cuts for one sheet, in order, on request. */
+const CutOrder: React.FC<{ layout: SheetLayout; kerf: number; unit: FurnitureProject['unit'] }> = ({ layout, kerf, unit }) => {
+  const [open, setOpen] = React.useState(false);
+  const tap = useReliableTap(() => setOpen((v) => !v));
+  const cuts = cutSequence(layout, kerf);
+  if (!cuts?.length) return null;
+  return (
+    <div style={{ marginTop: 6 }}>
+      <button type="button" className="glass-button" data-testid="cut-order-toggle" aria-expanded={open} onClick={tap} onPointerUp={tap} style={{ fontSize: 12, padding: '4px 10px', minHeight: 'auto' }}>
+        {open ? 'Hide cut order' : 'Show cut order'}
+      </button>
+      {open && (
+        <ol data-testid="cut-order" style={{ margin: '6px 0 0', paddingLeft: 22, fontSize: 13, lineHeight: 1.6 }}>
+          {cuts.map((c, i) => <li key={i}>{cutText(c, (n) => formatSmallLen(n, unit))}</li>)}
+        </ol>
+      )}
+    </div>
+  );
+};
+
 /** One 4×8 sheet drawn to scale: panels labeled with name and size (or a number keyed below), offcuts and waste shaded. */
 const SheetDiagram: React.FC<{ layout: SheetLayout; unit: FurnitureProject['unit']; caption: string }> = ({ layout, unit, caption }) => {
   const hatch = `waste-${React.useId().replace(/:/g, '')}`;
@@ -196,6 +221,7 @@ const SheetList: React.FC<{ sections: Array<CutListSection & { sheets: SheetNest
   });
   const len = (n: number) => formatSmallLen(n, unit).replace(/ /g, '\u00a0');
   const any = sections.some((s) => s.sheets.sheets);
+  const { kerf, setKerf } = useShopPrefs();
   return (
     <section data-testid="cut-sheet-list" style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: 12 }}>
       <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
@@ -227,13 +253,28 @@ const SheetList: React.FC<{ sections: Array<CutListSection & { sheets: SheetNest
           {s.sheets.oversize} {s.title} {s.sheets.oversize === 1 ? 'panel is' : 'panels are'} bigger than a 4×8 sheet ({s.sheets.oversizeParts.map((o) => `${o.name ? `${o.name} ` : ''}${len(o.length)} × ${len(o.width)}`).join(', ')}): join smaller panels or buy oversize stock.
         </div>
       ))}
+      {show && (
+        <div role="group" aria-label="Blade kerf" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 8, fontSize: 13 }}>
+          <span>Blade kerf</span>
+          {KERF_CHOICES.map((c) => (
+            <button key={c.label} type="button" className={`glass-button${kerf === c.value ? ' active' : ''}`} data-testid="kerf-choice" aria-pressed={kerf === c.value} onClick={() => setKerf(c.value)} style={{ fontSize: 12, padding: '4px 12px', minHeight: 32 }}>
+              {c.label}
+            </button>
+          ))}
+        </div>
+      )}
       {show && sections.map((s) => s.sheets.layouts.map((l, i) => (
-        <SheetDiagram
-          key={`${s.title}-${i}`}
-          layout={l}
-          unit={unit}
-          caption={`${s.title} · sheet ${i + 1} of ${s.sheets.layouts.length} · ${Math.round(l.used * 100)}% used${sheetHasGrain({ species: s.items[0]?.species ?? 'plywood' }) ? ' · grain along 8 ft' : ''}`}
-        />
+        <div key={`${s.title}-${i}`}>
+          <SheetDiagram
+            layout={l}
+            unit={unit}
+            caption={`${s.title} · sheet ${i + 1} of ${s.sheets.layouts.length} · ${Math.round(l.used * 100)}% used${sheetHasGrain({ species: s.items[0]?.species ?? 'plywood' }) ? ' · grain along 8 ft' : ''}`}
+          />
+          <div data-testid="sheet-waste" style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>
+            {100 - Math.round(l.used * 100)}% waste · {kerfLabel(s.sheets.kerf)} kerf between cuts
+          </div>
+          <CutOrder layout={l} kerf={s.sheets.kerf} unit={unit} />
+        </div>
       )))}
     </section>
   );
@@ -265,13 +306,26 @@ export const CutListDrawer: React.FC<CutListDrawerProps> = ({ isOpen, onClose })
   const tapClose = useReliableTap(onClose);
   const devicePrices = usePriceStore((s) => s.device);
   const [editingPrices, setEditingPrices] = React.useState(false);
+  const kerf = useShopPrefs((s) => s.kerf);
+  // Re-render when Plus changes; workbenchPlusActive() is the answer.
+  usePlusStore((s) => s.local);
+  const [tab, setTab] = React.useState<'list' | 'assembly'>('list');
+  const tapList = useReliableTap(() => setTab('list'));
+  const tapAssembly = useReliableTap(() => {
+    if (!canViewAssemblyGuide(workbenchPlusActive())) {
+      usePaywallStore.getState().show('cut_list_export');
+      return;
+    }
+    setTab('assembly');
+  });
 
   if (!isOpen || !currentProject) return null;
 
   const unit = currentProject.unit;
   const cutList = generateCutList(currentProject);
-  const sections = cutListSections(cutList, unit);
-  const hardware = projectHardware(currentProject);
+  const sections = cutListSections(cutList, unit, kerf);
+  const hardware = shoppingHardware(currentProject);
+  const assembly = tab === 'assembly' && cutList.length > 0 && canViewAssemblyGuide(workbenchPlusActive());
   const buys = lumberBuyList(sections);
   const sheetBuys = sheetBuyList(sections);
   const hasSheets = sections.some((s) => s.kind === 'sheet');
@@ -338,9 +392,17 @@ export const CutListDrawer: React.FC<CutListDrawerProps> = ({ isOpen, onClose })
         </div>
 
         {/* Buy lists, then the table; all of it scrolls inside the panel */}
-        <div data-testid="cut-scroll" style={{ overflow: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {cutList.length > 0 && (
+          <div role="group" aria-label="Cut list views" style={{ display: 'flex', gap: 8 }}>
+            <button type="button" className={`glass-button${assembly ? '' : ' active'}`} data-testid="cut-tab-list" aria-pressed={!assembly} style={{ flex: 1, minHeight: 38 }} onClick={tapList} onPointerUp={tapList}>Parts list</button>
+            <button type="button" className={`glass-button${assembly ? ' active' : ''}`} data-testid="cut-tab-assembly" aria-pressed={assembly} style={{ flex: 1, minHeight: 38 }} onClick={tapAssembly} onPointerUp={tapAssembly}>Assembly guide</button>
+          </div>
+        )}
+        <div key={assembly ? 'assembly' : 'list'} data-testid="cut-scroll" style={{ overflow: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {assembly ? <AssemblyView project={currentProject} /> : <>
         {buys.length > 0 && <BuyList buys={buys} unit={unit} />}
         {sheetBuys.length > 0 && <SheetList sections={sheetBuys} unit={unit} />}
+        <HardwareList cost={cost} />
         {cost.lines.length > 0 && <CostSection cost={cost} onEditPrices={() => setEditingPrices(true)} />}
         <div style={{ overflowX: 'auto', flexShrink: 0 }}>
           <table style={{ width: '100%', borderCollapse: 'collapse', textAlign: 'left', fontSize: 13 }}>
@@ -371,31 +433,19 @@ export const CutListDrawer: React.FC<CutListDrawerProps> = ({ isOpen, onClose })
                   </React.Fragment>
                 ))
               )}
-              {hardware.length > 0 && (
-                <>
-                  <tr data-testid="cut-hardware-row">
-                    <td colSpan={3} style={{ padding: '14px 12px 6px', fontWeight: 700, color: '#e09f3e' }}>Hardware</td>
-                  </tr>
-                  {hardware.map((h) => (
-                    <tr key={h.name} style={{ borderBottom: '1px solid rgba(255,255,255,0.06)' }}>
-                      <td colSpan={2} style={{ ...cell, fontWeight: 600 }}>{h.name}</td>
-                      <td style={{ ...cell, fontWeight: 700, color: '#e09f3e', textAlign: 'right' }}>{h.quantity}</td>
-                    </tr>
-                  ))}
-                </>
-              )}
             </tbody>
           </table>
           {cutList.length > 0 && (
             <p data-testid="cut-footnote" style={{ ...sub, padding: '12px 12px 0', lineHeight: 1.5 }}>
               Finished sizes, joinery included. Length runs with the grain.
-              {hasSheets && ' Sheets: panels nested on 4×8 with straight-through (guillotine) cuts and a 1/8" kerf; plywood keeps its grain on the 8\' side, MDF may turn.'}
+              {hasSheets && ` Sheets: panels nested on 4×8 with straight-through (guillotine) cuts and a ${kerfLabel(kerf)} kerf; plywood keeps its grain on the 8' side, MDF may turn.`}
               {hasLumber && ` Board feet use nominal size for 1×2, 2×4 and other dimensional pine, rough thickness for other lumber (3/4" from 4/4).`}
-              {buys.length > 0 && ` Dimensional lumber is packed longest-first onto 8, 10 or 12 ft sticks with a 1/8" kerf and ${END_TRIM}" to square the ends, picking the length that wastes least.`}
+              {buys.length > 0 && ` Dimensional lumber is packed longest-first onto 8, 10 or 12 ft sticks with a ${kerfLabel(kerf)} kerf and ${END_TRIM}" to square the ends, picking the length that wastes least.`}
               {sections.some((s) => s.kind === 'lumber' && s.summary.includes('waste')) && ` Other lumber: buy amount adds ${Math.round(LUMBER_WASTE * 100)}%.`}
             </p>
           )}
         </div>
+        </>}
         </div>
       </div>
       {editingPrices && <PriceSheet project={currentProject} cost={cost} onClose={() => setEditingPrices(false)} />}
