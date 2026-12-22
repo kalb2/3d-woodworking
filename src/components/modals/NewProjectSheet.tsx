@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Hammer, Layers, Minus, Plus, ScanLine, X } from 'lucide-react';
+import { ChevronDown, Hammer, Layers, Minus, Plus, ScanLine, X } from 'lucide-react';
 import { isWallScanSupported, scanWalls } from '../../native/wallScan';
 import { roomFromScan } from '../../generators/roomScan';
 import { useProjectStore } from '../../state/useProjectStore';
@@ -155,6 +155,7 @@ export const NewProjectSheet: React.FC<NewProjectSheetProps> = ({ open, onClose,
           </button>
         </div>
 
+        <div className="quickstart-body" data-testid="quickstart-body">
         {/* Project quick-start picker */}
         <div className="quickstart-section">
           <span className="quickstart-label">Start from</span>
@@ -286,34 +287,49 @@ export const NewProjectSheet: React.FC<NewProjectSheetProps> = ({ open, onClose,
         )}
 
         {/* Name & Units */}
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
-          Name
-          <input
-            className="glass-input"
-            data-testid="new-project-name"
-            value={name}
-            placeholder={placeholderName}
-            onChange={(event) => setName(event.target.value)}
-          />
-        </label>
+        <details
+          className="quickstart-more"
+          data-testid="quickstart-more"
+          // Opening it brings Name and Units into view instead of leaving them below the fold.
+          onToggle={(event) => { if (event.currentTarget.open) event.currentTarget.scrollIntoView?.({ block: 'nearest' }); }}
+        >
+          <summary>
+            <span>Name &amp; units</span>
+            <span className="quickstart-more-value">{UNIT_CHOICES.find((c) => c.id === unit)?.label}</span>
+            <ChevronDown size={16} aria-hidden="true" />
+          </summary>
+          <div className="quickstart-more-body">
+            <label style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13, fontWeight: 600 }}>
+              Name
+              <input
+                className="glass-input"
+                data-testid="new-project-name"
+                value={name}
+                placeholder={placeholderName}
+                onChange={(event) => setName(event.target.value)}
+              />
+            </label>
 
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-          <span style={{ fontSize: 13, fontWeight: 600 }}>Units</span>
-          <div className="new-project-units" role="radiogroup" aria-label="Project units">
-            {UNIT_CHOICES.map((choice) => (
-              <button
-                key={choice.id}
-                type="button"
-                role="radio"
-                aria-checked={unit === choice.id}
-                data-testid={`new-project-unit-${choice.id}`}
-                className={unit === choice.id ? 'is-active' : ''}
-                onClick={() => setUnit(choice.id)}
-              >
-                {choice.label}
-              </button>
-            ))}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+              <span style={{ fontSize: 13, fontWeight: 600 }}>Units</span>
+              <div className="new-project-units" role="radiogroup" aria-label="Project units">
+                {UNIT_CHOICES.map((choice) => (
+                  <button
+                    key={choice.id}
+                    type="button"
+                    role="radio"
+                    aria-checked={unit === choice.id}
+                    data-testid={`new-project-unit-${choice.id}`}
+                    className={unit === choice.id ? 'is-active' : ''}
+                    onClick={() => setUnit(choice.id)}
+                  >
+                    {choice.label}
+                  </button>
+                ))}
+              </div>
+            </div>
           </div>
+        </details>
         </div>
 
         <div className="quickstart-footer">

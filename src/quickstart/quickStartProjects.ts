@@ -95,7 +95,7 @@ export const QUICK_START_PROJECTS: QuickStartSpec[] = [
   {
     id: 'base-cabinet',
     name: 'Base Cabinet',
-    subtitle: 'Doors, toe kick & hardware',
+    subtitle: 'Doors & toe kick',
     defaults: { width: 30, height: 34.5, depth: 24, doors: 2 },
     fields: [
       { kind: 'length', key: 'width', label: 'Width', min: 12, max: 60 },
@@ -191,6 +191,7 @@ function buildWorkbench(raw: Record<string, number | string>): { objects: Furnit
   const S2 = 1.5; // 2×4 thickness
   const S4 = 3.5; // 2×4 width
   const overhang = 1;
+  const SHELF_END_GAP = 0.125;
 
   const frameL = L - overhang * 2;
   const frameD = D - overhang * 2;
@@ -250,9 +251,10 @@ function buildWorkbench(raw: Record<string, number | string>): { objects: Furnit
     add('Back Shelf Rail', { length: longRailL, width: S2, height: S4 }, { x: 0, y: shelfRailY, z: -legZ }, pine);
     add('Left Shelf Rail', { length: S2, width: sideRailL, height: S4 }, { x: -(frameL / 2 - S2 / 2), y: shelfRailY, z: 0 }, pine);
     add('Right Shelf Rail', { length: S2, width: sideRailL, height: S4 }, { x: frameL / 2 - S2 / 2, y: shelfRailY, z: 0 }, pine);
+    // Rests on the front and back shelf rails, with 1/8" at each end so it drops in between the legs.
     add(
       'Lower Shelf',
-      { length: longRailL, width: sideRailL, height: T },
+      { length: longRailL - SHELF_END_GAP * 2, width: frameD, height: T },
       { x: 0, y: 6 + S4 + T / 2, z: 0 },
       ply,
       'board',

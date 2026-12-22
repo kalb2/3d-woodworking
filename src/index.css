@@ -2383,14 +2383,65 @@ html, body, #root {
 
 .quickstart-sheet {
   width: min(520px, 100%);
+  gap: 12px;
+  overflow: hidden;
+}
+
+/* Only the choices scroll; the header and Build button stay put, so nothing hides behind them. */
+.quickstart-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
   gap: 10px;
+  margin: 0 -18px;
+  padding: 2px 18px 8px;
+}
+
+.quickstart-body > * {
+  flex-shrink: 0;
+}
+
+.quickstart-more summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(15, 23, 42, 0.12);
+  background: rgba(255, 255, 255, 0.72);
+  font-size: 13px;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+.quickstart-more summary::-webkit-details-marker {
+  display: none;
+}
+
+.quickstart-more-value {
+  margin-left: auto;
+  color: var(--text-muted, #475569);
+  font-weight: 500;
+}
+
+.quickstart-more[open] summary svg {
+  transform: rotate(180deg);
+}
+
+.quickstart-more-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-top: 12px;
 }
 
 .quickstart-footer {
-  position: sticky;
-  bottom: -18px;
   margin: 0 -18px -18px;
-  padding: 10px 18px 14px;
+  padding: 12px 18px 14px;
   background: rgba(248, 250, 252, 0.94);
   backdrop-filter: blur(10px);
   border-top: 1px solid rgba(15, 23, 42, 0.08);
@@ -2441,7 +2492,7 @@ html, body, #root {
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
-  padding: 8px 10px;
+  padding: 6px 10px;
   min-height: 48px;
   border-radius: 12px;
   border: 1px solid rgba(15, 23, 42, 0.12);
@@ -2478,7 +2529,7 @@ html, body, #root {
 
 .quickstart-dims {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(96px, 1fr));
   gap: 8px;
 }
 
