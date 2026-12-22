@@ -15,7 +15,7 @@ import { canExportCutList, canViewAssemblyGuide, canViewSheetLayout } from '../.
 import { HardwareList } from '../../cost/HardwareList';
 import { shoppingHardware } from '../../cost/hardwareList';
 import { AssemblyView } from '../../plans/AssemblyView';
-import { cutSequence, cutText } from '../../utils/cutSequence';
+import { cutSequence } from '../../utils/cutSequence';
 import { KERF_CHOICES, kerfLabel, useShopPrefs } from '../../utils/shopPrefs';
 import { usePaywallStore } from '../../plus/usePaywallStore';
 import { usePlusStore, workbenchPlusActive } from '../../plus/usePlusStore';
@@ -65,17 +65,16 @@ const BuyList: React.FC<{ buys: StickBuy[]; unit: FurnitureProject['unit'] }> = 
   const len = (n: number) => formatSmallLen(n, unit).replace(/ /g, '\u00a0');
   const oversize = buys.filter((b) => b.oversize.length);
   return (
-    <section data-testid="cut-buy-list" style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
-        <div style={{ fontWeight: 700, color: '#e09f3e' }}>Lumber to buy</div>
+    <section data-testid="cut-buy-list" className="cut-section">
+      <div className="cut-section-head">
+        <div className="cut-section-title">Lumber to buy</div>
         <button
           type="button"
-          className="glass-button"
+          className="glass-button cut-small-button"
           data-testid="cut-layout-toggle"
           aria-expanded={showLayout}
           onClick={tapLayout}
           onPointerUp={tapLayout}
-          style={{ fontSize: 12, padding: '4px 10px', minHeight: 'auto' }}
         >
           {showLayout ? 'Hide cut layout' : 'Show cut layout'}
         </button>
@@ -133,13 +132,18 @@ const CutOrder: React.FC<{ layout: SheetLayout; kerf: number; unit: FurniturePro
   const cuts = cutSequence(layout, kerf);
   if (!cuts?.length) return null;
   return (
-    <div style={{ marginTop: 6 }}>
-      <button type="button" className="glass-button" data-testid="cut-order-toggle" aria-expanded={open} onClick={tap} onPointerUp={tap} style={{ fontSize: 12, padding: '4px 10px', minHeight: 'auto' }}>
+    <div style={{ marginTop: 8 }}>
+      <button type="button" className="glass-button cut-small-button" data-testid="cut-order-toggle" aria-expanded={open} onClick={tap} onPointerUp={tap}>
         {open ? 'Hide cut order' : 'Show cut order'}
       </button>
       {open && (
-        <ol data-testid="cut-order" style={{ margin: '6px 0 0', paddingLeft: 22, fontSize: 13, lineHeight: 1.6 }}>
-          {cuts.map((c, i) => <li key={i}>{cutText(c, (n) => formatSmallLen(n, unit))}</li>)}
+        <ol data-testid="cut-order" style={{ margin: '8px 0 0', paddingLeft: 22, fontSize: 13, lineHeight: 1.9 }}>
+          {cuts.map((c, i) => (
+            <li key={i}>
+              <strong style={{ whiteSpace: 'nowrap' }}>{c.kind === 'rip' ? 'Rip' : 'Crosscut'} at {formatSmallLen(c.at, unit)}</strong>
+              <span style={{ color: '#475569', whiteSpace: 'nowrap' }}> · {formatSmallLen(c.piece.w, unit)} × {formatSmallLen(c.piece.h, unit)} piece</span>
+            </li>
+          ))}
         </ol>
       )}
     </div>
@@ -223,18 +227,17 @@ const SheetList: React.FC<{ sections: Array<CutListSection & { sheets: SheetNest
   const any = sections.some((s) => s.sheets.sheets);
   const { kerf, setKerf } = useShopPrefs();
   return (
-    <section data-testid="cut-sheet-list" style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
-        <div style={{ fontWeight: 700, color: '#e09f3e' }}>Sheets to buy</div>
+    <section data-testid="cut-sheet-list" className="cut-section">
+      <div className="cut-section-head">
+        <div className="cut-section-title">Sheets to buy</div>
         {any && (
           <button
             type="button"
-            className="glass-button"
+            className="glass-button cut-small-button"
             data-testid="sheet-layout-toggle"
             aria-expanded={show}
             onClick={tap}
             onPointerUp={tap}
-            style={{ fontSize: 12, padding: '4px 10px', minHeight: 'auto' }}
           >
             {show ? 'Hide sheet layout' : 'Show sheet layout'}
           </button>
@@ -254,7 +257,7 @@ const SheetList: React.FC<{ sections: Array<CutListSection & { sheets: SheetNest
         </div>
       ))}
       {show && (
-        <div role="group" aria-label="Blade kerf" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 8, fontSize: 13 }}>
+        <div role="group" aria-label="Blade kerf" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginTop: 14, fontSize: 13 }}>
           <span>Blade kerf</span>
           {KERF_CHOICES.map((c) => (
             <button key={c.label} type="button" className={`glass-button${kerf === c.value ? ' active' : ''}`} data-testid="kerf-choice" aria-pressed={kerf === c.value} onClick={() => setKerf(c.value)} style={{ fontSize: 12, padding: '4px 12px', minHeight: 32 }}>
@@ -263,16 +266,16 @@ const SheetList: React.FC<{ sections: Array<CutListSection & { sheets: SheetNest
           ))}
         </div>
       )}
+      {show && sections.some((s) => sheetHasGrain({ species: s.items[0]?.species ?? 'plywood' })) && (
+        <div style={{ fontSize: 12, color: '#475569', marginTop: 8 }}>Plywood grain runs along the 8 ft side.</div>
+      )}
       {show && sections.map((s) => s.sheets.layouts.map((l, i) => (
-        <div key={`${s.title}-${i}`}>
+        <div key={`${s.title}-${i}`} style={{ marginTop: 10 }}>
           <SheetDiagram
             layout={l}
             unit={unit}
-            caption={`${s.title} · sheet ${i + 1} of ${s.sheets.layouts.length} · ${Math.round(l.used * 100)}% used${sheetHasGrain({ species: s.items[0]?.species ?? 'plywood' }) ? ' · grain along 8 ft' : ''}`}
+            caption={`${s.title} · sheet ${i + 1} of ${s.sheets.layouts.length} · ${100 - Math.round(l.used * 100)}% waste`}
           />
-          <div data-testid="sheet-waste" style={{ fontSize: 12, color: '#475569', marginTop: 4 }}>
-            {100 - Math.round(l.used * 100)}% waste · {kerfLabel(s.sheets.kerf)} kerf between cuts
-          </div>
           <CutOrder layout={l} kerf={s.sheets.kerf} unit={unit} />
         </div>
       )))}
@@ -333,72 +336,28 @@ export const CutListDrawer: React.FC<CutListDrawerProps> = ({ isOpen, onClose })
   const cost = projectCost(sections, hardware, resolvePrices(devicePrices, currentProject.prices));
 
   return (
-    <div style={{
-      position: 'fixed',
-      inset: 0,
-      zIndex: 240,
-      background: 'rgba(0,0,0,0.75)',
-      backdropFilter: 'blur(12px)',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: 24
-    }}>
-      <div
-        className="glass-panel"
-        style={{
-          width: '100%',
-          maxWidth: 680,
-          borderRadius: 20,
-          padding: 24,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 16,
-          maxHeight: '85vh'
-        }}
-      >
+    <div className="cut-backdrop">
+      <div className="glass-panel cut-drawer">
         {/* Header */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10, borderBottom: '1px solid rgba(15,23,42,0.1)', paddingBottom: 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10 }}>
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-              <Layers size={22} color="#e09f3e" style={{ flexShrink: 0 }} />
-              <div style={{ minWidth: 0 }}>
-                <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Cut list</h2>
-                <span style={{ fontSize: 12, color: '#475569', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{currentProject.name}</span>
-              </div>
-            </div>
-            <button
-              type="button"
-              className="glass-button"
-              aria-label="Close cut list"
-              onClick={tapClose}
-              onPointerUp={tapClose}
-              style={{ padding: '6px 10px', minHeight: 38, gap: 4, flexShrink: 0 }}
-            >
-              <X size={16} /> Close
-            </button>
+        <div className="cut-header">
+          <Layers size={22} color="#e09f3e" style={{ flexShrink: 0 }} />
+          <div style={{ minWidth: 0, flex: 1 }}>
+            <h2 style={{ fontSize: 18, fontWeight: 700, margin: 0 }}>Cut list</h2>
+            <span style={{ fontSize: 12, color: '#475569', display: 'block', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{currentProject.name}</span>
           </div>
-
-          <div style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
-            <button type="button" className="glass-button active" data-testid="cut-export-csv" aria-label="Export cut list as CSV" style={{ whiteSpace: 'nowrap', minHeight: 40 }} onClick={tapExport} onPointerUp={tapExport}>
-              <FileSpreadsheet size={16} /> CSV
-            </button>
-            {cutList.length > 0 && (
-              <button type="button" className="glass-button" data-testid="cut-export-plans" aria-label="Export build plans as PDF" style={{ whiteSpace: 'nowrap', minHeight: 40 }} onClick={tapPlans} onPointerUp={tapPlans}>
-                <FileText size={16} /> Plans PDF
-              </button>
-            )}
-          </div>
+          <button type="button" className="glass-button" aria-label="Close cut list" onClick={tapClose} onPointerUp={tapClose} style={{ padding: '6px 12px', minHeight: 38, gap: 4, flexShrink: 0 }}>
+            <X size={16} /> Close
+          </button>
         </div>
 
         {/* Buy lists, then the table; all of it scrolls inside the panel */}
         {cutList.length > 0 && (
-          <div role="group" aria-label="Cut list views" style={{ display: 'flex', gap: 8 }}>
-            <button type="button" className={`glass-button${assembly ? '' : ' active'}`} data-testid="cut-tab-list" aria-pressed={!assembly} style={{ flex: 1, minHeight: 38 }} onClick={tapList} onPointerUp={tapList}>Parts list</button>
-            <button type="button" className={`glass-button${assembly ? ' active' : ''}`} data-testid="cut-tab-assembly" aria-pressed={assembly} style={{ flex: 1, minHeight: 38 }} onClick={tapAssembly} onPointerUp={tapAssembly}>Assembly guide</button>
+          <div role="group" aria-label="Cut list views" className="cut-tabs">
+            <button type="button" data-testid="cut-tab-list" aria-pressed={!assembly} onClick={tapList} onPointerUp={tapList}>Parts list</button>
+            <button type="button" data-testid="cut-tab-assembly" aria-pressed={assembly} onClick={tapAssembly} onPointerUp={tapAssembly}>Assembly guide</button>
           </div>
         )}
-        <div key={assembly ? 'assembly' : 'list'} data-testid="cut-scroll" style={{ overflow: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <div key={assembly ? 'assembly' : 'list'} data-testid="cut-scroll" style={{ overflow: 'auto', flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column', gap: 20 }}>
         {assembly ? <AssemblyView project={currentProject} /> : <>
         {buys.length > 0 && <BuyList buys={buys} unit={unit} />}
         {sheetBuys.length > 0 && <SheetList sections={sheetBuys} unit={unit} />}
@@ -409,7 +368,7 @@ export const CutListDrawer: React.FC<CutListDrawerProps> = ({ isOpen, onClose })
             <thead>
               <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.15)', color: '#e09f3e' }}>
                 <th style={cell}>Part</th>
-                <th style={cell}>Length × Width × Thick</th>
+                <th style={cell}>Size</th>
                 <th style={{ ...cell, textAlign: 'right' }}>Qty</th>
               </tr>
             </thead>
@@ -436,17 +395,32 @@ export const CutListDrawer: React.FC<CutListDrawerProps> = ({ isOpen, onClose })
             </tbody>
           </table>
           {cutList.length > 0 && (
-            <p data-testid="cut-footnote" style={{ ...sub, padding: '12px 12px 0', lineHeight: 1.5 }}>
+            <details className="cut-about">
+            <summary>How these are figured</summary>
+            <p data-testid="cut-footnote" style={{ ...sub, margin: '8px 0 0', lineHeight: 1.5 }}>
               Finished sizes, joinery included. Length runs with the grain.
               {hasSheets && ` Sheets: panels nested on 4×8 with straight-through (guillotine) cuts and a ${kerfLabel(kerf)} kerf; plywood keeps its grain on the 8' side, MDF may turn.`}
               {hasLumber && ` Board feet use nominal size for 1×2, 2×4 and other dimensional pine, rough thickness for other lumber (3/4" from 4/4).`}
               {buys.length > 0 && ` Dimensional lumber is packed longest-first onto 8, 10 or 12 ft sticks with a ${kerfLabel(kerf)} kerf and ${END_TRIM}" to square the ends, picking the length that wastes least.`}
               {sections.some((s) => s.kind === 'lumber' && s.summary.includes('waste')) && ` Other lumber: buy amount adds ${Math.round(LUMBER_WASTE * 100)}%.`}
             </p>
+            </details>
           )}
         </div>
         </>}
         </div>
+        {!assembly && (
+          <div className="cut-footer">
+            <button type="button" className="glass-button" data-testid="cut-export-csv" aria-label="Export cut list as CSV" onClick={tapExport} onPointerUp={tapExport}>
+              <FileSpreadsheet size={16} /> CSV
+            </button>
+            {cutList.length > 0 && (
+              <button type="button" className="glass-button" data-testid="cut-export-plans" aria-label="Export build plans as PDF" onClick={tapPlans} onPointerUp={tapPlans}>
+                <FileText size={16} /> Plans PDF
+              </button>
+            )}
+          </div>
+        )}
       </div>
       {editingPrices && <PriceSheet project={currentProject} cost={cost} onClose={() => setEditingPrices(false)} />}
     </div>

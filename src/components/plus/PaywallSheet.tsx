@@ -1,5 +1,4 @@
 import React, { useEffect, useMemo } from 'react';
-import { X } from 'lucide-react';
 import { PRIVACY_POLICY_URL, TERMS_OF_USE_URL, openExternal } from '../../config/links';
 import { PLUS_LIST_PRICES, PLUS_PRODUCT_LIFETIME, PLUS_PRODUCT_MONTHLY, PLUS_PRODUCT_YEARLY, type PlusProductId } from '../../plus/products';
 import { usePlusStore } from '../../plus/usePlusStore';
@@ -70,16 +69,13 @@ export const PaywallSheet: React.FC = () => {
       onPointerUp={(e) => { if (e.target === e.currentTarget && !busy) close(); }}
     >
       <section className="new-project-card-sheet glass-panel paywall-card" aria-labelledby="paywall-title">
-        <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'flex-start' }}>
-          <div>
-            <h2 id="paywall-title" style={{ margin: '0 0 6px', fontSize: 20 }}>{copy.title}</h2>
-            <p style={{ margin: 0, fontSize: 14, color: '#475569', lineHeight: 1.45 }}>{copy.detail}</p>
-          </div>
-          <button type="button" className="glass-button" aria-label="Close" style={{ padding: 6, minHeight: 40, minWidth: 40 }}
-            onClick={tapClose} onPointerUp={tapClose}>
-            <X size={16} />
+        <div className="paywall-header">
+          <h2 id="paywall-title">{copy.title}</h2>
+          <button type="button" className="glass-button paywall-close" onClick={tapClose} onPointerUp={tapClose}>
+            Close
           </button>
         </div>
+        <p className="paywall-detail">{copy.detail}</p>
 
         <ul className="paywall-benefits" data-testid="paywall-benefits">
           <li>Unlimited projects</li>

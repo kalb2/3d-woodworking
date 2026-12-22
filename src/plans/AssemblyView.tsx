@@ -7,9 +7,9 @@ import { partSize } from './format';
 import { groupParts, partNumbers } from './parts';
 
 const muted: React.CSSProperties = { color: '#475569' };
-const label: React.CSSProperties = { ...muted, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 10 };
+const label: React.CSSProperties = { ...muted, fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: 0.6, marginTop: 16 };
 const list: React.CSSProperties = { listStyle: 'none', margin: 0, padding: 0, fontSize: 14, lineHeight: 1.5 };
-const nav: React.CSSProperties = { minHeight: 40, whiteSpace: 'nowrap' };
+const nav: React.CSSProperties = { flex: 1, minHeight: 44, whiteSpace: 'nowrap' };
 
 const points = (pts: Array<[number, number]>) => pts.map((p) => `${p[0].toFixed(2)},${p[1].toFixed(2)}`).join(' ');
 
@@ -17,7 +17,7 @@ const points = (pts: Array<[number, number]>) => pts.map((p) => `${p[0].toFixed(
 export const ExplodedDiagram: React.FC<{ diagram: StepDiagram; title: string }> = ({ diagram, title }) => {
   const head = `arrow-${React.useId().replace(/:/g, '')}`;
   return (
-    <svg data-testid="assembly-diagram" viewBox={`0 0 ${diagram.width} ${diagram.height}`} role="img" aria-label={`Exploded view: ${title}`} style={{ width: '100%', display: 'block', background: '#fff', borderRadius: 12 }}>
+    <svg data-testid="assembly-diagram" viewBox={`0 0 ${diagram.width} ${diagram.height}`} role="img" aria-label={`Exploded view: ${title}`} style={{ width: '100%', display: 'block', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 12 }}>
       <defs>
         <marker id={head} viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
           <path d="M0 0 L8 4 L0 8 z" fill="#b45309" />
@@ -29,7 +29,7 @@ export const ExplodedDiagram: React.FC<{ diagram: StepDiagram; title: string }> 
         return <polygon key={i} data-new={f.isNew || undefined} points={points(f.pts)} fill={fill} stroke={f.isNew ? '#7c2d12' : '#94a3b8'} strokeWidth={0.7} strokeLinejoin="round" />;
       })}
       {diagram.arrows.map((a) => (
-        <line key={a.partId} data-testid="assembly-arrow" x1={a.from[0]} y1={a.from[1]} x2={a.to[0]} y2={a.to[1]} stroke="#b45309" strokeWidth={1} strokeDasharray="4 3" markerEnd={`url(#${head})`} />
+        <line key={a.partId} data-testid="assembly-arrow" x1={a.from[0]} y1={a.from[1]} x2={a.to[0]} y2={a.to[1]} stroke="#b45309" strokeWidth={0.8} strokeOpacity={0.65} strokeDasharray="4 3" markerEnd={`url(#${head})`} />
       ))}
       {diagram.balloons.map((b, i) => (
         <g key={i} data-testid="assembly-balloon">
@@ -61,18 +61,10 @@ export const AssemblyView: React.FC<{ project: FurnitureProject }> = ({ project 
 
   return (
     <section data-testid="assembly-view" style={{ flexShrink: 0 }}>
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
-        <h3 data-testid="assembly-title" style={{ margin: 0, fontSize: 16, color: '#b45309' }}>{step.title}</h3>
-        <span data-testid="assembly-count" style={{ ...muted, fontSize: 12, whiteSpace: 'nowrap' }}>Step {step.n} of {steps.length}</span>
-      </div>
+      <div data-testid="assembly-count" style={{ ...label, marginTop: 0 }}>Step {step.n} of {steps.length}</div>
+      <h3 data-testid="assembly-title" style={{ margin: '2px 0 10px', fontSize: 16, color: '#b45309' }}>{step.title}</h3>
       <ExplodedDiagram diagram={stepDiagram(project, steps, i)} title={step.title} />
-      {steps.length > 1 && (
-        <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 8, gap: 8 }}>
-          {i > 0 ? <button type="button" className="glass-button" data-testid="assembly-prev" style={nav} onClick={prev} onPointerUp={prev}>Previous step</button> : <span />}
-          {i < steps.length - 1 && <button type="button" className="glass-button active" data-testid="assembly-next" style={nav} onClick={next} onPointerUp={next}>Next step</button>}
-        </div>
-      )}
-      <p style={{ fontSize: 14, lineHeight: 1.5, margin: '10px 0 0' }}>{step.hint}</p>
+      <p style={{ fontSize: 14, lineHeight: 1.5, margin: '12px 0 0' }}>{step.hint}</p>
       {rows.length > 0 && (
         <>
           <div style={label}>Parts</div>
@@ -88,6 +80,12 @@ export const AssemblyView: React.FC<{ project: FurnitureProject }> = ({ project 
           <div style={label}>Fasten with</div>
           <ul style={list}>{fixings.map((f) => <li key={f} data-testid="assembly-fixing">{f}</li>)}</ul>
         </>
+      )}
+      {steps.length > 1 && (
+        <div className="cut-step-nav">
+          {i > 0 && <button type="button" className="glass-button" data-testid="assembly-prev" style={nav} onClick={prev} onPointerUp={prev}>Previous step</button>}
+          {i < steps.length - 1 && <button type="button" className="glass-button active" data-testid="assembly-next" style={nav} onClick={next} onPointerUp={next}>Next step</button>}
+        </div>
       )}
     </section>
   );

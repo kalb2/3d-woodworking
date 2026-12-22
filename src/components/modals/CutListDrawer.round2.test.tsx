@@ -24,9 +24,12 @@ describe('Cut list drawer: round 2', () => {
   it('shows the hardware shopping list free, by store section, with a labeled hide button', () => {
     seed('base-cabinet');
     const r = render(<CutListDrawer isOpen onClose={() => {}} />);
+    expect(r.queryByTestId('hardware-line')).toBeNull(); // collapsed until asked
+    expect(r.getByTestId('hardware-subtotal').textContent).toMatch(/\d+ items.*\$/);
+    tap(r.getByTestId('hardware-toggle'));
     expect(r.getByTestId('hardware-list').textContent).toContain('Cabinet hardware');
     expect(r.getAllByTestId('hardware-line').length).toBeGreaterThan(1);
-    expect(r.getByTestId('cost-hardware').textContent).toContain('shopping list above');
+    expect(r.getByTestId('cost-hardware').textContent).toContain('Hardware');
     tap(r.getByTestId('hardware-toggle'));
     expect(r.queryByTestId('hardware-line')).toBeNull();
     expect(r.getByTestId('hardware-toggle').textContent).toBe('Show items');
@@ -69,10 +72,10 @@ describe('Cut list drawer: round 2', () => {
     seed('base-cabinet');
     const r = render(<CutListDrawer isOpen onClose={() => {}} />);
     tap(r.getByTestId('sheet-layout-toggle'));
-    expect(r.getAllByTestId('sheet-waste')[0].textContent).toMatch(/\d+% waste · 1\/8" kerf/);
+    expect(r.getAllByTestId('sheet-diagram')[0].querySelector('figcaption')!.textContent).toMatch(/\d+% waste$/);
     tap(r.getAllByTestId('cut-order-toggle')[0]);
     expect(r.getByTestId('cut-order').textContent).toMatch(/Rip|Crosscut/);
     tap(r.getAllByTestId('kerf-choice')[1]);
-    expect(r.getAllByTestId('sheet-waste')[0].textContent).toContain('3/32" kerf');
+    expect(r.getAllByTestId('kerf-choice')[1].getAttribute('aria-pressed')).toBe('true');
   });
 });
