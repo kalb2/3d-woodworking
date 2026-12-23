@@ -40,6 +40,11 @@ export function canViewSheetLayout(plusActive: boolean): boolean {
   return plusActive;
 }
 
+/** The exploded assembly guide is part of Build Plans. */
+export function canViewAssemblyGuide(plusActive: boolean): boolean {
+  return plusActive;
+}
+
 export function canUseDescribeFreeTier(usesSoFar: number, plusActive: boolean): boolean {
   if (plusActive) return true;
   return usesSoFar < FREE_DESCRIBE_USES;

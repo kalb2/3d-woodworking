@@ -1,4 +1,5 @@
 import { KERF } from '../utils/stock';
+import type { P2 } from './geometry';
 
 /** Paper sizes in points (72 per inch), portrait. */
 export const PAPER = {
@@ -63,4 +64,24 @@ export const textBlockHeight = (lines: number, lineH = 10.5, title = 0) => title
 /** Part card height: the drawing or the text column, whichever is taller. */
 export function cardHeight(drawingH: number, textLines: number, lineH = 10.5): number {
   return Math.max(drawingH, 30 + textLines * lineH) + 16;
+}
+
+/** Balloons around an exploded drawing: pushed outward from the center, nudged until they don't overlap. */
+export function placeBalloons(anchors: Array<{ n: number; at: P2 }>, center: P2, frame: { x: number; y: number; w: number; h: number }, r = 7, reach = 26): Array<{ n: number; at: P2; ball: P2 }> {
+  const placed: Array<{ n: number; at: P2; ball: P2 }> = [];
+  for (const a of anchors) {
+    let ang = Math.atan2(a.at[1] - center[1], a.at[0] - center[0]);
+    if (!Number.isFinite(ang) || (a.at[0] === center[0] && a.at[1] === center[1])) ang = -Math.PI / 2;
+    let best: P2 | null = null;
+    for (let k = 0; k < 36 && !best; k++) {
+      const t = ang + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 18);
+      for (const d of [reach, reach * 1.6, reach * 2.2]) {
+        const p: P2 = [a.at[0] + Math.cos(t) * d, a.at[1] + Math.sin(t) * d];
+        const inFrame = p[0] - r >= frame.x && p[0] + r <= frame.x + frame.w && p[1] - r >= frame.y && p[1] + r <= frame.y + frame.h;
+        if (inFrame && placed.every((q) => Math.hypot(q.ball[0] - p[0], q.ball[1] - p[1]) > 2 * r + 2)) { best = p; break; }
+      }
+    }
+    placed.push({ ...a, ball: best ?? [a.at[0], a.at[1] - reach] });
+  }
+  return placed;
 }

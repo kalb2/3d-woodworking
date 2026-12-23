@@ -106,8 +106,8 @@ describe('CutListDrawer sheet layout', () => {
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     const diagrams = r.getAllByTestId('sheet-diagram');
     expect(diagrams.map((d) => d.querySelector('figcaption')!.textContent)).toEqual([
-      expect.stringMatching(/^Plywood · 3\/4" · sheet 1 of 2 · \d+% used · grain along 8 ft$/),
-      expect.stringMatching(/^Plywood · 3\/4" · sheet 2 of 2 · \d+% used · grain along 8 ft$/),
+      expect.stringMatching(/^Plywood · 3\/4" · sheet 1 of 2 · \d+% waste$/),
+      expect.stringMatching(/^Plywood · 3\/4" · sheet 2 of 2 · \d+% waste$/),
     ]);
     expect(r.getAllByTestId('sheet-panel')).toHaveLength(9);
     // big panels carry their name and size; a 20" × 4" strip is numbered and keyed below, both toe kicks as one key
@@ -123,6 +123,6 @@ describe('CutListDrawer sheet layout', () => {
     seed('in', [{ name: 'Door', dimensions: { length: 0.75, height: 30, width: 15 }, material: { ...PRESET_WOOD_MATERIALS.mdf } }]);
     const r = render(<CutListDrawer isOpen onClose={() => {}} />);
     fireEvent.click(r.getByTestId('sheet-layout-toggle'));
-    expect(r.getByTestId('sheet-diagram').querySelector('figcaption')!.textContent).toMatch(/^MDF · 3\/4" · sheet 1 of 1 · \d+% used$/);
+    expect(r.getByTestId('sheet-diagram').querySelector('figcaption')!.textContent).toMatch(/^MDF · 3\/4" · sheet 1 of 1 · \d+% waste$/);
   });
 });

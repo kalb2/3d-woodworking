@@ -7,6 +7,7 @@ import {
   summarizeQuickStart,
   type QuickStartId,
 } from './quickStartProjects';
+import { SHORT_SCREW, shoppingHardware, suggestedScrewJoins } from '../cost/hardwareList';
 
 function aabb(o: FurnitureObject) {
   return {
@@ -109,5 +110,39 @@ describe('quickStartProjects', () => {
     expect((cab.joints ?? []).length).toBeGreaterThan(0);
     const summary = summarizeQuickStart(cab);
     expect(summary.hardwareCount).toBeGreaterThan(0);
+  });
+
+  it.each([
+    [36, 18, 28],
+    [60, 24, 34],
+    [96, 36, 42],
+  ])('workbench %i × %i × %i rests its lower shelf flat on the front and back rails and screws it down', (length, depth, height) => {
+    const project = buildQuickStartProject('workbench', { length, depth, height, lowerShelf: 'yes' }, 'Bench', 'in');
+    const part = (name: string) => project.objects.find((o) => o.name === name)!;
+    const shelf = part('Lower Shelf');
+    const s = aabb(shelf);
+
+    for (const name of ['Front Shelf Rail', 'Back Shelf Rail']) {
+      const r = aabb(part(name));
+      expect(r.y1).toBeCloseTo(s.y0, 3);
+      // A face, not an edge: the rail's whole 1 1/2" top is under the shelf.
+      expect(Math.min(s.z1, r.z1) - Math.max(s.z0, r.z0)).toBeCloseTo(1.5, 3);
+      expect(Math.min(s.x1, r.x1) - Math.max(s.x0, r.x0)).toBeGreaterThan(length - 10);
+    }
+
+    for (let i = 0; i < project.objects.length; i++) {
+      for (let k = i + 1; k < project.objects.length; k++) {
+        expect(overlaps(project.objects[i], project.objects[k])).toBe(false);
+      }
+    }
+    for (const o of project.objects.filter((p) => p.name.endsWith('Leg'))) expect(aabb(o).y0).toBeCloseTo(0, 3);
+
+    const shelfJoins = suggestedScrewJoins(project).filter((j) => j.a.id === shelf.id || j.b.id === shelf.id);
+    expect(shelfJoins.map((j) => (j.a.id === shelf.id ? j.b : j.a).name).sort()).toEqual(['Back Shelf Rail', 'Front Shelf Rail']);
+    expect(shelfJoins.every((j) => j.screw === SHORT_SCREW && j.count === 2)).toBe(true);
+
+    const screws = (p: typeof project) => shoppingHardware(p).find((h) => h.name === SHORT_SCREW)?.quantity ?? 0;
+    const unshelved = { ...project, objects: project.objects.filter((o) => o.id !== shelf.id) };
+    expect(screws(project) - screws(unshelved)).toBe(4);
   });
 });

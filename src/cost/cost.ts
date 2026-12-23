@@ -1,7 +1,8 @@
-import type { CutListSection, HardwareItem, StickBuy } from '../utils/exportUtils';
+import type { CutListSection, StickBuy } from '../utils/exportUtils';
 import type { WoodSpecies } from '../types/furniture';
 import { LUMBER_WASTE, dimensionalNominal, lumberBoardFeet, stickFeet } from '../utils/stock';
 import { formatSmallLen } from '../utils/lengthFormat';
+import type { ShoppingItem } from './hardwareList';
 
 /**
  * A price list: what one stick, sheet, board foot or piece of hardware costs,
@@ -37,18 +38,46 @@ export const STICK_PROFILES = ['1×2', '2×2', '2×4', '2×6'] as const;
 export const STICK_STOCK = [96, 120, 144] as const;
 
 /** Hardware priced per unit, matched on the hardware list's names. */
-export const HARDWARE: Array<{ key: string; label: string; unit: string; match: RegExp }> = [
-  { key: 'hw:slide-under', label: 'Drawer slides, undermount', unit: 'pair', match: /^Drawer slides\b.*undermount/i },
-  { key: 'hw:slide-side', label: 'Drawer slides, side-mount', unit: 'pair', match: /^Drawer slides\b/i },
-  { key: 'hw:hinge-concealed', label: 'Hinges, 35 mm concealed', unit: 'each', match: /^Hinges\b/i },
-  { key: 'hw:hinge-butt', label: 'Butt hinges', unit: 'each', match: /^Butt hinges\b/i },
-  { key: 'hw:pocket-screw', label: 'Pocket screws', unit: 'each', match: /^Pocket screws\b/i },
-  { key: 'hw:dowel', label: 'Dowels', unit: 'each', match: /^Dowels\b/i },
-  { key: 'hw:shelf-pin', label: 'Shelf pins', unit: 'each', match: /^Shelf pins\b/i },
-  { key: 'hw:pull', label: 'Pulls / knobs', unit: 'each', match: /^Pulls\b/i },
+export interface HardwareSku {
+  key: string;
+  label: string;
+  /** What one price buys: 'each', 'pair', '100-pack', '25 ft roll'. */
+  unit: string;
+  match: RegExp;
+  /** Store section. */
+  aisle: string;
+  /** Pieces (or feet) in one pack; 1 when sold singly. */
+  pack: number;
+  /** The per-piece key this pack replaced: a price saved under it still counts. */
+  perPieceKey?: string;
+}
+
+export const HARDWARE: HardwareSku[] = [
+  { key: 'hw:slide-under', label: 'Drawer slides, undermount', unit: 'pair', match: /^Drawer slides\b.*undermount/i, aisle: 'Cabinet hardware', pack: 1 },
+  { key: 'hw:slide-side', label: 'Drawer slides, side-mount', unit: 'pair', match: /^Drawer slides\b/i, aisle: 'Cabinet hardware', pack: 1 },
+  { key: 'hw:hinge-concealed', label: 'Hinges, 35 mm concealed', unit: 'each', match: /^Hinges\b/i, aisle: 'Cabinet hardware', pack: 1 },
+  { key: 'hw:hinge-butt', label: 'Butt hinges', unit: 'each', match: /^Butt hinges\b/i, aisle: 'Cabinet hardware', pack: 1 },
+  { key: 'pack:pocket-screw', label: 'Pocket hole screws', unit: '100-pack', match: /^Pocket screws\b/i, aisle: 'Fasteners', pack: 100, perPieceKey: 'hw:pocket-screw' },
+  { key: 'pack:wood-screw-long', label: 'Wood screws, 2 1/2", 1 lb box', unit: '100-pack', match: /^Wood screws\b.*2 1\/2/i, aisle: 'Fasteners', pack: 100 },
+  { key: 'pack:wood-screw-short', label: 'Wood screws, 1 1/4", 1 lb box', unit: '100-pack', match: /^Wood screws\b/i, aisle: 'Fasteners', pack: 100 },
+  { key: 'pack:dowel', label: 'Dowels', unit: '50-pack', match: /^Dowels\b/i, aisle: 'Fasteners', pack: 50, perPieceKey: 'hw:dowel' },
+  { key: 'pack:shelf-pin', label: 'Shelf pins', unit: '20-pack', match: /^Shelf pins\b/i, aisle: 'Cabinet hardware', pack: 20, perPieceKey: 'hw:shelf-pin' },
+  { key: 'hw:pull', label: 'Pulls / knobs', unit: 'each', match: /^Pulls\b/i, aisle: 'Cabinet hardware', pack: 1 },
+  { key: 'pack:wood-glue', label: 'Wood glue, 16 oz', unit: 'bottle', match: /^Wood glue\b/i, aisle: 'Adhesives', pack: 1 },
+  { key: 'pack:edge-banding', label: 'Edge banding, 25 ft roll', unit: '25 ft roll', match: /^Edge banding\b/i, aisle: 'Trim and edging', pack: 25 },
 ];
 
-export const hardwareKey = (name: string) => HARDWARE.find((h) => h.match.test(name))?.key ?? null;
+export const hardwareSku = (name: string) => HARDWARE.find((h) => h.match.test(name)) ?? null;
+export const hardwareKey = (name: string) => hardwareSku(name)?.key ?? null;
+
+/** The product as you'd look for it on the shelf: 'Pocket screws 1 1/4" (100-pack)'. */
+export function productName(name: string): string {
+  const sku = hardwareSku(name);
+  if (!sku) return name;
+  if (sku.key === 'pack:wood-glue') return `${name} (16 oz bottle)`;
+  if (sku.key === 'pack:edge-banding') return `${name} (25 ft roll)`;
+  return sku.pack > 1 ? `${name} (${sku.pack}-pack)` : name;
+}
 
 /** Sheet thickness as a key: to 1/32". */
 const tKey = (t: number) => String(Math.round(t * 32) / 32);
@@ -76,7 +105,9 @@ export const DEFAULT_PRICES: Required<Omit<PriceSettings, 'items'>> & { items: R
     [sheetKey('custom_paint', 0.75)]: 55,
     'bf:oak': 7, 'bf:walnut': 14, 'bf:cherry': 10, 'bf:mahogany': 12, 'bf:birch': 6, 'bf:pine': 4, 'bf:custom_paint': 5, 'bf:teak': 30, 'bf:ebony': 90,
     'hw:slide-side': 12, 'hw:slide-under': 35, 'hw:hinge-concealed': 4, 'hw:hinge-butt': 3,
-    'hw:pocket-screw': 0.08, 'hw:dowel': 0.1, 'hw:shelf-pin': 0.15, 'hw:pull': 4,
+    'hw:pull': 4,
+    'pack:pocket-screw': 8, 'pack:wood-screw-long': 11, 'pack:wood-screw-short': 9, 'pack:dowel': 5, 'pack:shelf-pin': 3,
+    'pack:wood-glue': 9, 'pack:edge-banding': 9,
   },
   taxPct: 0,
   wastePct: 0,
@@ -126,6 +157,11 @@ export interface CostLine {
   total: number | null;
   /** Priced at the app's example price. */
   example: boolean;
+  /** Hardware only: what the project uses, how many come in a pack, where it's shelved. */
+  need?: number;
+  packSize?: number;
+  aisle?: string;
+  note?: string;
 }
 
 export interface ProjectCost {
@@ -163,13 +199,51 @@ function stickLines(b: StickBuy, prices: ResolvedPrices): CostLine[] {
   return out;
 }
 
+/** Hardware is bought by the pack: round the need up to whole packs. */
+function hardwareLine(h: ShoppingItem, prices: ResolvedPrices): CostLine {
+  const sku = hardwareSku(h.name);
+  const pack = sku?.pack ?? 1;
+  let priced = prices;
+  // A per-piece price saved before packs still counts, until the pack gets its own.
+  const old = sku?.perPieceKey ? prices.items[sku.perPieceKey] : undefined;
+  if (sku && old !== undefined && prices.example.has(sku.key)) {
+    const example = new Set(prices.example);
+    example.delete(sku.key);
+    priced = { ...prices, items: { ...prices.items, [sku.key]: cents(old * pack) }, example };
+  }
+  const out = line('Hardware', sku?.key ?? null, productName(h.name), Math.ceil(h.quantity / pack - 1e-9), sku?.unit ?? 'each', priced);
+  return { ...out, need: h.quantity, packSize: pack, aisle: sku?.aisle ?? 'Other hardware', ...(h.note ? { note: h.note } : {}) };
+}
+
+/** The hardware lines by store section, with what they add up to. */
+export function hardwareShoppingList(cost: Pick<ProjectCost, 'lines'>): { aisles: Array<{ aisle: string; lines: CostLine[] }>; subtotal: number } {
+  const lines = cost.lines.filter((l) => l.group === 'Hardware');
+  const by = new Map<string, CostLine[]>();
+  for (const l of lines) by.set(l.aisle ?? 'Other hardware', [...(by.get(l.aisle ?? 'Other hardware') ?? []), l]);
+  const order = ['Fasteners', 'Cabinet hardware', 'Adhesives', 'Trim and edging', 'Other hardware'];
+  return {
+    aisles: [...by].sort((a, b) => order.indexOf(a[0]) - order.indexOf(b[0])).map(([aisle, ls]) => ({ aisle, lines: ls })),
+    subtotal: cents(lines.reduce((n, l) => n + (l.total ?? 0), 0)),
+  };
+}
+
+/** 'Need 12 · buy 1 × 100-pack'. */
+export function buyText(l: CostLine): string {
+  const feet = l.key === 'pack:edge-banding';
+  const need = l.need ?? l.quantity;
+  if (l.unit === 'each') return `Buy ${l.quantity}`;
+  if (l.unit === 'pair') return `Buy ${l.quantity} ${l.quantity === 1 ? 'pair' : 'pairs'}`;
+  if (l.unit === 'bottle') return `Buy ${l.quantity} ${l.quantity === 1 ? 'bottle' : 'bottles'}`;
+  return `Need ${need}${feet ? ' ft' : ''} · buy ${l.quantity} × ${l.unit}`;
+}
+
 /**
  * What the buy list costs: sticks per profile and length, sheets per material
  * and thickness, other lumber by the board foot (with the usual 15% waste),
  * hardware per unit. Then the flat line, waste/contingency % and tax %.
  * Anything the price list can't price is listed with no price and left out.
  */
-export function projectCost(sections: CutListSection[], hardware: HardwareItem[], prices: ResolvedPrices): ProjectCost {
+export function projectCost(sections: CutListSection[], hardware: ShoppingItem[], prices: ResolvedPrices): ProjectCost {
   const lines: CostLine[] = [];
   for (const s of sections) {
     if (s.kind === 'lumber') {
@@ -188,7 +262,7 @@ export function projectCost(sections: CutListSection[], hardware: HardwareItem[]
       lines.push(line('Other', null, s.title, s.pieces, 'part', prices));
     }
   }
-  for (const h of hardware) lines.push(line('Hardware', hardwareKey(h.name), h.name, h.quantity, HARDWARE.find((x) => x.key === hardwareKey(h.name))?.unit ?? 'each', prices));
+  for (const h of hardware) lines.push(hardwareLine(h, prices));
 
   const order: CostGroup[] = ['Lumber', 'Sheets', 'Hardware', 'Other'];
   lines.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));

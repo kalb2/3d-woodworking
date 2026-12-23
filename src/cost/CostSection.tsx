@@ -1,7 +1,7 @@
 import React from 'react';
 import { useReliableTap } from '../utils/reliableTap';
 import { costTotals } from '../utils/exportUtils';
-import { EXAMPLE_NOTE, formatMoney, type ProjectCost } from './cost';
+import { EXAMPLE_NOTE, formatMoney, hardwareShoppingList, type ProjectCost } from './cost';
 
 const muted: React.CSSProperties = { color: '#475569' };
 const qty = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
@@ -10,32 +10,37 @@ const qty = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 export const CostSection: React.FC<{ cost: ProjectCost; onEditPrices: () => void }> = ({ cost, onEditPrices }) => {
   const tapEdit = useReliableTap(onEditPrices);
   return (
-    <section data-testid="cut-cost" style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', paddingBottom: 12 }}>
-      <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 12 }}>
-        <div style={{ fontWeight: 700, color: '#e09f3e' }}>Cost</div>
+    <section data-testid="cut-cost" className="cut-section">
+      <div className="cut-section-head">
+        <div className="cut-section-title">Cost</div>
         <button
           type="button"
-          className="glass-button"
+          className="glass-button cut-small-button"
           data-testid="cost-edit-prices"
           onClick={tapEdit}
           onPointerUp={tapEdit}
-          style={{ fontSize: 12, padding: '4px 10px', minHeight: 'auto' }}
         >
           Edit prices
         </button>
       </div>
       <ul style={{ listStyle: 'none', margin: '6px 0 0', padding: 0, fontSize: 14 }}>
-        {cost.lines.map((l, i) => (
-          <li key={`${l.label}-${i}`} data-testid="cost-line" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 0' }}>
-            <span>
+        {cost.lines.filter((l) => l.group !== 'Hardware').map((l, i) => (
+          <li key={`${l.label}-${i}`} data-testid="cost-line" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '5px 0' }}>
+            <span style={{ minWidth: 0 }}>
               {l.label}
-              <span style={muted}> · {qty(l.quantity)} {l.unit === 'bd ft' ? 'bd ft' : '×'}{l.unitPrice != null ? ` ${l.unit === 'bd ft' ? '× ' : ''}${formatMoney(l.unitPrice)}` : ''}</span>
+              <span style={{ ...muted, display: 'block', fontSize: 12 }}><span hidden> · </span>{qty(l.quantity)} {l.unit === 'bd ft' ? 'bd ft' : '×'}{l.unitPrice != null ? ` ${l.unit === 'bd ft' ? '× ' : ''}${formatMoney(l.unitPrice)}` : ''}</span>
             </span>
             <span data-testid="cost-line-total" style={{ fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap', ...(l.total == null ? muted : {}) }}>
               {l.total == null ? 'no price' : formatMoney(l.total)}
             </span>
           </li>
         ))}
+        {cost.lines.some((l) => l.group === 'Hardware') && (
+          <li data-testid="cost-hardware" style={{ display: 'flex', justifyContent: 'space-between', gap: 12, padding: '3px 0' }}>
+            <span>Hardware</span>
+            <span style={{ fontVariantNumeric: 'tabular-nums' }}>{formatMoney(hardwareShoppingList(cost).subtotal)}</span>
+          </li>
+        )}
       </ul>
       <div style={{ borderTop: '1px solid rgba(255,255,255,0.08)', marginTop: 6, paddingTop: 6, fontSize: 14 }}>
         {costTotals(cost).map(([label, amount]) => (

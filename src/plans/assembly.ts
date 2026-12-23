@@ -2,6 +2,7 @@ import type { FurnitureObject, FurnitureProject, Joint } from '../types/furnitur
 import { JOINT_LABEL, hardwareCount } from '../joinery/joints';
 import { projectHardware } from '../utils/exportUtils';
 import { pieceBox, planParts, solidPoints } from './geometry';
+import { buttScrewJoins, suggestedScrewJoins } from '../cost/hardwareList';
 
 export type Role =
   | 'leg' | 'apron' | 'side' | 'bottom' | 'top' | 'divider' | 'shelf' | 'back'
@@ -13,13 +14,13 @@ const NAME_HINTS: Array<[RegExp, Role]> = [
   [/door/i, 'door'],
   [/stile|\brail\b|face\s*frame/i, 'face-frame'],
   [/kick|plinth/i, 'kick'],
-  [/\blegs?\b/i, 'leg'],
+  [/\blegs?\b|\bposts?\b/i, 'leg'],
   [/apron|stretcher|skirt/i, 'apron'],
   [/divider|partition|upright|mullion/i, 'divider'],
   [/shelf|shelves/i, 'shelf'],
-  [/\bback\b/i, 'back'],
+  [/\bback\b(?!.*\bsides?\b)/i, 'back'],
   [/\bbottom\b/i, 'bottom'],
-  [/\btop\b/i, 'top'],
+  [/\btop\b|tabletop|countertop|worktop/i, 'top'],
   [/\bsides?\b|\bends?\b/i, 'side'],
 ];
 
@@ -64,6 +65,8 @@ export interface Step {
   joints: string[];
   /** Hardware to fit in this step. */
   hardware?: string[];
+  /** Screws that go in during this step. */
+  fasteners?: string[];
 }
 
 type Stage = { key: string; roles: Role[]; title: (names: Set<Role>) => string; hint: string };
@@ -71,8 +74,11 @@ type Stage = { key: string; roles: Role[]; title: (names: Set<Role>) => string; 
 const STAGES: Stage[] = [
   {
     key: 'frame', roles: ['side', 'bottom', 'leg', 'apron'],
-    title: (r) => (r.has('leg') || r.has('apron')) && !r.has('side') ? 'Frame: legs and aprons' : r.has('top') ? 'Carcass: sides, bottom and top' : 'Carcass: sides and bottom',
-    hint: 'Dry-fit first. Glue and clamp, then check for square: the diagonals should match.',
+    title: (r) => r.has('leg') && r.has('side') && !r.has('bottom') ? 'Frame: sides and corner posts'
+      : r.has('leg') && !r.has('side') ? 'Legs'
+      : r.has('apron') && !r.has('side') ? 'Aprons and stretchers'
+      : r.has('top') ? 'Carcass: sides, bottom and top' : 'Carcass: sides and bottom',
+    hint: 'Dry-fit first. Fasten, then check for square: the diagonals should match.',
   },
   { key: 'inner', roles: ['divider', 'shelf'], title: () => 'Dividers and fixed shelves', hint: 'Slide each one into its joint while the glue is wet; keep the fronts flush.' },
   { key: 'top', roles: ['top'], title: () => 'Top', hint: 'Fit the top and fasten it down.' },
@@ -127,6 +133,24 @@ export function jointLines(js: Joint[], byId: Map<string, FurnitureObject>): str
   return [...perTarget.values()].map(({ l, maters, receivers }) => `${l.kind}: ${and(maters)} ${l.link} ${and(receivers)}`);
 }
 
+/** Each screwed connection goes in the step where its later part arrives. */
+function addFasteners(project: FurnitureProject, steps: Step[], placedAt: Map<string, number>) {
+  const perStep = new Map<number, Map<string, number>>();
+  const guessed = !(project.joints ?? []).length;
+  for (const j of [...buttScrewJoins(project), ...suggestedScrewJoins(project)]) {
+    const a = placedAt.get(j.a.id), b = placedAt.get(j.b.id);
+    if (a === undefined || b === undefined) continue;
+    const n = Math.max(a, b);
+    const tally = perStep.get(n) ?? new Map<string, number>();
+    tally.set(j.screw, (tally.get(j.screw) ?? 0) + j.count);
+    perStep.set(n, tally);
+  }
+  for (const s of steps) {
+    const tally = perStep.get(s.n);
+    if (tally) s.fasteners = [...tally].map(([name, q]) => `${name} ×${q}${guessed ? ' (suggested)' : ''}`);
+  }
+}
+
 /**
  * A suggested build order: per assembly, the carcass (sides and bottom, or
  * legs and aprons) first, then dividers and shelves, top, back, base, face
@@ -157,16 +181,27 @@ export function assemblySteps(project: FurnitureProject, numbers?: Map<string, n
     for (const p of ps) {
       const r = roles.get(p.id)!;
       if (r === 'top' && joints.some((j) => (j.receiverId === p.id || j.materId === p.id) && ['side', 'leg', 'apron'].includes(roles.get(j.receiverId === p.id ? j.materId : j.receiverId) ?? 'other'))) roles.set(p.id, 'side');
-      if (r === 'shelf' && !jointed(p.id) && ps.length > 2) { roles.set(p.id, 'other'); adjustable.push({ id: p.id, name: p.name, no: numbers?.get(p.id) }); }
+      if (r === 'shelf' && joints.length && !jointed(p.id) && ps.length > 2) { roles.set(p.id, 'other'); adjustable.push({ id: p.id, name: p.name, no: numbers?.get(p.id) }); }
     }
     const adjustableIds = new Set(adjustable.map((a) => a.id));
+    const framed = [...roles.values()].includes('leg');
+    // On a leg frame, 'rails' are aprons, not a face frame.
+    if (framed) for (const p of ps) if (roles.get(p.id) === 'face-frame' && !/face\s*frame|stile/i.test(p.name)) roles.set(p.id, 'apron');
     const prefix = multi && gid ? `${byId.get(gid)?.name ?? 'Assembly'}: ` : '';
-    for (const st of STAGES) {
-      const mine = ps.filter((p) => st.roles.includes(roles.get(p.id)!) && !adjustableIds.has(p.id));
+    // Legs stand up first, then the aprons and stretchers tie them together.
+    const inStage = (p: FurnitureObject, st: Stage) => st.roles.includes(roles.get(p.id)!) && !adjustableIds.has(p.id);
+    const hasSides = [...roles.values()].includes('side');
+    const stages = STAGES.flatMap((st) => (st.key === 'frame' && framed && !hasSides
+      ? [{ ...st, roles: ['leg', 'bottom'] as Role[] }, { ...st, roles: ['apron'] as Role[], hint: 'Fit the aprons and stretchers between the legs, then check the frame for square and that it sits flat.' }]
+      : st.key === 'inner' && framed && !joints.length
+        ? [{ ...st, title: () => 'Shelves', hint: 'Set the shelf in place, check it sits level, then fasten it to the frame.' }]
+        : [st]));
+    for (const st of stages) {
+      const mine = ps.filter((p) => inStage(p, st));
       if (!mine.length) continue;
       const n = steps.length + 1;
       for (const p of mine) placedAt.set(p.id, n);
-      const roleSet = new Set(mine.map((p) => partRole(p, box)));
+      const roleSet = new Set(mine.map((p) => roles.get(p.id) === 'side' ? partRole(p, box) : roles.get(p.id)!));
       const closing = joints.filter((j) => {
         const a = placedAt.get(j.receiverId), b = placedAt.get(j.materId);
         return a !== undefined && b !== undefined && Math.max(a, b) === n;
@@ -178,6 +213,7 @@ export function assemblySteps(project: FurnitureProject, numbers?: Map<string, n
       });
     }
   }
+  addFasteners(project, steps, placedAt);
   const hardware = projectHardware(project).map((h) => `${h.name} ×${h.quantity}`);
   if (hardware.length || adjustable.length) {
     steps.push({

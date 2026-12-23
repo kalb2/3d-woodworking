@@ -43,9 +43,9 @@ describe('price list', () => {
     expect(hardwareKey('Drawer slides 20" (pairs)')).toBe('hw:slide-side');
     expect(hardwareKey('Hinges 35 mm concealed (full overlay)')).toBe('hw:hinge-concealed');
     expect(hardwareKey('Hinges (concealed)')).toBe('hw:hinge-concealed');
-    expect(hardwareKey('Pocket screws 1 1/4"')).toBe('hw:pocket-screw');
-    expect(hardwareKey('Dowels 3/8" x 1 1/2"')).toBe('hw:dowel');
-    expect(hardwareKey('Shelf pins 1/4"')).toBe('hw:shelf-pin');
+    expect(hardwareKey('Pocket screws 1 1/4"')).toBe('pack:pocket-screw');
+    expect(hardwareKey('Dowels 3/8" x 1 1/2"')).toBe('pack:dowel');
+    expect(hardwareKey('Shelf pins 1/4"')).toBe('pack:shelf-pin');
     expect(hardwareKey('Pulls / knobs')).toBe('hw:pull');
     expect(hardwareKey('Lag bolts')).toBeNull();
     expect(priceLabel('stick:2×4:120')).toBe('2×4 · 10 ft');
