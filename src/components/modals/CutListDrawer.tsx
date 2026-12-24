@@ -12,7 +12,7 @@ import { PriceSheet } from '../../cost/PriceSheet';
 import { projectCost, resolvePrices } from '../../cost/cost';
 import { usePriceStore } from '../../cost/usePriceStore';
 import { canExportCutList, canViewAssemblyGuide, canViewSheetLayout } from '../../plus/entitlements';
-import { HardwareList } from '../../cost/HardwareList';
+import { HardwareList } from '../../cost/HardwareListSection';
 import { shoppingHardware } from '../../cost/hardwareList';
 import { AssemblyView } from '../../plans/AssemblyView';
 import { cutSequence } from '../../utils/cutSequence';
